@@ -207,8 +207,9 @@ The final `npm install` is just a sanity check that both `package.json` / `packa
 
 ## CI/CD
 
-- **PR Check** (`.github/workflows/prcheck.yml`): runs on `pull_request` to `main`, macOS runner
-  - `npm ci` -> `typecheck` -> `lint` -> `build` -> `playwright test`
+- **PR Check** (`.github/workflows/prcheck.yml`): runs on `pull_request` to `main`, macOS runners
+  - `Typecheck, Lint & Build` job: `npm ci` -> `typecheck` -> `lint` -> `build` -> unit tests
+  - E2E runs in parallel as 4 shards (`playwright test --shard=N/4`); the `E2E Tests` aggregate job is the required check. A failed shard uploads its HTML report + traces as an artifact
 - **Build** (`.github/workflows/build.yml`): runs on push to `main`, ubuntu runner
   - `npm ci` -> `lint` -> `build`
 - **Release** workflows for GitHub releases with DMG artifacts

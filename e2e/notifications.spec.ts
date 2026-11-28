@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { TestHelpers } from './helpers/test-helpers';
 
 test.describe('Notification System', () => {
-  test('should always show notification bell icon', async () => {
+  test('bell is always visible; badge appears and the panel toggles via bell and close button', async () => {
     const { app, page } = await TestHelpers.launchApp();
 
     // Wait for app to fully load
@@ -28,6 +28,20 @@ test.describe('Notification System', () => {
 
     // Badge should no longer have the invisible class
     await expect(badge).not.toHaveClass(/MuiBadge-invisible/);
+
+    // The panel auto-opens with the notification
+    const panel = page.locator('[data-testid="notification-panel"]');
+    await panel.waitFor({ state: 'visible', timeout: 5000 });
+
+    // Click bell icon to close the panel, then again to re-open it
+    await bell.click();
+    await panel.waitFor({ state: 'hidden', timeout: 5000 });
+    await bell.click();
+    await panel.waitFor({ state: 'visible', timeout: 5000 });
+
+    // The close button also closes it
+    await page.click('[data-testid="notification-close"]');
+    await panel.waitFor({ state: 'hidden', timeout: 5000 });
 
     await TestHelpers.closeApp(app);
   });
@@ -177,58 +191,6 @@ test.describe('Notification System', () => {
 
     // Click Clear
     await page.click('[data-testid="notification-clear-all"]');
-    await panel.waitFor({ state: 'hidden', timeout: 5000 });
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('should toggle panel open and closed via bell icon', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    // Trigger a notification so panel auto-opens
-    await page.waitForSelector('[data-track-id]', { timeout: 5000 });
-    const trackRow = page.locator('[data-track-id]').first();
-    await trackRow.click({ button: 'right' });
-    await page.click('[data-testid="add-to-playlist-menu-item"]');
-    const playlistOption = page.locator(
-      '[data-testid="playlist-option-playlist-1"]',
-    );
-    await expect(playlistOption).toBeVisible();
-    await playlistOption.click();
-
-    const panel = page.locator('[data-testid="notification-panel"]');
-    await panel.waitFor({ state: 'visible', timeout: 5000 });
-
-    // Click bell icon to close the panel
-    await page.click('[data-testid="notification-button"]');
-    await panel.waitFor({ state: 'hidden', timeout: 5000 });
-
-    // Click bell icon again to re-open the panel
-    await page.click('[data-testid="notification-button"]');
-    await panel.waitFor({ state: 'visible', timeout: 5000 });
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('should close panel with close button', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    // Trigger a notification
-    await page.waitForSelector('[data-track-id]', { timeout: 5000 });
-    const trackRow = page.locator('[data-track-id]').first();
-    await trackRow.click({ button: 'right' });
-    await page.click('[data-testid="add-to-playlist-menu-item"]');
-    const playlistOption = page.locator(
-      '[data-testid="playlist-option-playlist-1"]',
-    );
-    await expect(playlistOption).toBeVisible();
-    await playlistOption.click();
-
-    const panel = page.locator('[data-testid="notification-panel"]');
-    await panel.waitFor({ state: 'visible', timeout: 5000 });
-
-    // Click the close button
-    await page.click('[data-testid="notification-close"]');
     await panel.waitFor({ state: 'hidden', timeout: 5000 });
 
     await TestHelpers.closeApp(app);
