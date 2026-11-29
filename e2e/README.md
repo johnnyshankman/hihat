@@ -18,9 +18,7 @@ e2e/
 ├── scripts/
 │   └── generate-test-songs.js   # Regenerate test audio files
 ├── screenshots/                 # Test screenshots (auto-generated)
-├── electron-helper.ts           # ElectronHelper class for dev server lifecycle
-├── run-tests.js                 # Test runner script
-└── *.spec.ts                    # Test suites (36 files)
+└── *.spec.ts                    # Test suites
 ```
 
 ## Test Suites
@@ -29,11 +27,10 @@ e2e/
 - **app-launch.spec.ts**: Application startup and window management
 - **basic-functionality.spec.ts**: Navigation between views and basic app operations
 - **settings.spec.ts**: Application settings and configuration
-- **debug.spec.ts**: Debug app launch and diagnostic information
 
 ### Library
 - **library-management.spec.ts**: Music library operations (import, search, sort, metadata)
-- **large-library.spec.ts**: Large library tests (200+ tracks) for scrolling, performance, and virtualization
+- **large-library.spec.ts**: Large library tests (200+ tracks) for virtualized scrolling and search
 - **search-persistence.spec.ts**: Search term persistence across view navigation
 - **deduplication.spec.ts**: Duplicate track deduplication on fresh library scan
 - **stale-track-cleanup.spec.ts**: Removal of stale tracks from library and playlists on rescan
@@ -41,8 +38,7 @@ e2e/
 - **audio-formats.spec.ts**: Audio format support and metadata display
 
 ### Playback
-- **playback.spec.ts**: Audio playback functionality (play, pause, skip, shuffle, repeat)
-- **playback-autoplay.spec.ts**: Double-click autoplay behavior
+- **playback-autoplay.spec.ts**: Double-click autoplay, play/pause, and roll-over to the next song
 - **playback-modes.spec.ts**: Repeat and shuffle playback mode cycling
 - **playback-skip.spec.ts**: Multiple skip next commands while playing
 - **playback-rapid-skip.spec.ts**: Rapid skip button clicking and playback state sync
@@ -97,7 +93,9 @@ npm run test:e2e:ui
 
 ### CI/CD
 
-Tests run automatically via GitHub Actions on all pull requests (`prcheck.yml`). The workflow runs on `macos-latest` and executes: `npm ci` -> `typecheck` -> `lint` -> `build` -> `playwright test`.
+Tests run automatically via GitHub Actions on all pull requests (`prcheck.yml`). The suite is split across 4 `macos-latest` runners with `playwright test --shard=N/4`; each shard runs `npm ci` -> `build` -> its share of the specs. A final `E2E Tests` job (the required status check) passes only if every shard passed. When a shard fails, its HTML report and traces are uploaded as the `playwright-report-shard-N` artifact.
+
+Within one runner specs run one at a time (`workers: 1`), because they share fixture databases and songs on disk.
 
 ## Test Environment
 
@@ -140,7 +138,8 @@ The database layer (`src/main/db/index.ts`) checks `TEST_MODE` and `TEST_DB_PATH
 - `TEST_DB_PATH`: Path to test database
 - `TEST_SONGS_PATH`: Path to test audio files
 - `TEST_LEGACY_CONFIG_PATH`: Path to legacy config for migration tests
-- `CI=true`: Set in GitHub Actions for CI-specific behavior
+- `CI=true`: Set in GitHub Actions for CI-specific behavior (1 retry, GitHub + HTML reporters, `TestHelpers.takeScreenshot` skipped)
+- `E2E_SCREENSHOTS=1`: Take `TestHelpers.takeScreenshot` screenshots even in CI
 
 ## Writing Tests
 
@@ -185,13 +184,6 @@ TestHelpers.prepareMigrationFixture(configPath, songsPath);
 TestHelpers.cleanupMigrationFiles(configPath);
 TestHelpers.unmarkMigration(configPath);
 TestHelpers.isMigrationMarked(configPath);
-```
-
-**ElectronHelper** (`electron-helper.ts`) manages the dev server and Electron app lifecycle for development-mode testing:
-
-```typescript
-const { app, page } = await ElectronHelper.startDevApp();
-await ElectronHelper.cleanup(app);
 ```
 
 ### Best Practices

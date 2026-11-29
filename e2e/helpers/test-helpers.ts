@@ -388,7 +388,13 @@ export class TestHelpers {
     );
   }
 
+  /**
+   * Save a full-page screenshot for visual review. Skipped in CI, where
+   * nobody reads them (Playwright still captures its own screenshot on
+   * failure). Set E2E_SCREENSHOTS=1 to take them in CI anyway.
+   */
   static async takeScreenshot(page: Page, name: string): Promise<void> {
+    if (process.env.CI && !process.env.E2E_SCREENSHOTS) return;
     await page.screenshot({
       path: path.join(__dirname, `../screenshots/${name}.png`),
       fullPage: true,
