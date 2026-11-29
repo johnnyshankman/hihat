@@ -39,169 +39,87 @@ const SEARCH_TOGGLE = '[aria-label="Show/Hide search"]';
 const SEARCH_INPUT = '[data-testid="search-input"]';
 
 test.describe('UI Visual Verification', () => {
-  test('full size (1280x800) - library with sidebar open', async () => {
+  // Each test reuses one window for several views/sizes so the suite pays for
+  // one app launch per scenario rather than one per screenshot.
+  test('full size (1280x800) - library, density, search toggle, settings', async () => {
     const { app, page } = await TestHelpers.launchApp();
 
-    // Set window to full size
     await resizeWindow(app, page, 1280, 800);
 
-    // Verify sidebar is open and library is visible
+    // Sidebar is open and the library is visible
     await expect(page.locator('[data-testid="nav-library"]')).toBeVisible();
     await expect(page.locator('[data-track-id]').first()).toBeVisible();
-
     await TestHelpers.takeScreenshot(page, 'ui-full-1280x800-library');
 
-    await TestHelpers.closeApp(app);
-  });
+    // Compact rows (Apple Music-matched 22px rows) fit at least 20 on screen
+    await expect
+      .poll(() => page.locator('[data-track-id]').count())
+      .toBeGreaterThanOrEqual(20);
+    await TestHelpers.takeScreenshot(page, 'ui-compact-row-density');
 
-  test('medium size (900x600) - sidebar open, toolbar check', async () => {
-    const { app, page } = await TestHelpers.launchApp();
+    // Compact sidebar shows its playlist items
+    await expect(page.locator('[data-playlist-id]').first()).toBeVisible();
+    await TestHelpers.takeScreenshot(page, 'ui-compact-sidebar-density');
 
-    await resizeWindow(app, page, 900, 600);
+    // Search bar: open, type, close
+    await TestHelpers.takeScreenshot(page, 'ui-search-1-before-open');
+    const searchToggle = page.locator(SEARCH_TOGGLE);
+    await expect(searchToggle).toBeVisible();
+    await searchToggle.click();
+    await expect(page.locator(SEARCH_INPUT)).toBeVisible();
+    await TestHelpers.takeScreenshot(page, 'ui-search-2-open-empty');
 
-    // Sidebar should be open
-    await expect(page.locator('[data-testid="nav-library"]')).toBeVisible();
+    const searchInput = page.locator(SEARCH_INPUT);
+    await searchInput.fill('Test');
+    await expect(searchInput).toHaveValue('Test');
+    await TestHelpers.takeScreenshot(page, 'ui-search-3-open-with-text');
 
-    // Toolbar should be visible and not overflowing
-    const toolbar = page.locator('.MuiToolbar-root, [class*="TopToolbar"]');
-    if ((await toolbar.count()) > 0) {
-      await expect(toolbar.first()).toBeVisible();
-    }
+    await searchToggle.click();
+    await expect(page.locator(SEARCH_INPUT)).toBeHidden();
+    // Check for doubling/whitespace after the search bar collapses
+    await TestHelpers.takeScreenshot(page, 'ui-search-4-after-close');
 
-    await TestHelpers.takeScreenshot(page, 'ui-medium-900x600-library');
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('minimum size (640x400) - sidebar open and closed', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    await resizeWindow(app, page, 640, 400);
-
-    // Screenshot with sidebar open at minimum size
-    await TestHelpers.takeScreenshot(page, 'ui-min-640x400-sidebar-open');
-
-    // Close sidebar
-    await page.locator('[data-testid="sidebar-toggle-close"]').click();
-    await expect(page.locator('[data-testid="nav-library"]')).toBeHidden();
-
-    // Screenshot with sidebar closed at minimum size
-    await TestHelpers.takeScreenshot(page, 'ui-min-640x400-sidebar-closed');
-
-    // Verify tracks are still visible
-    await expect(page.locator('[data-track-id]').first()).toBeVisible();
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('settings slide-over panel', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    await resizeWindow(app, page, 1280, 800);
-
-    // Open settings via the gear button
+    // Settings slide-over panel
     await page.locator('[data-testid="nav-settings"]').click();
-
-    // Verify settings panel is visible
     await expect(page.locator('[data-testid="settings-view"]')).toBeVisible();
-
-    // Verify Settings heading
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-
     await TestHelpers.takeScreenshot(page, 'ui-settings-slideover');
 
     await TestHelpers.closeApp(app);
   });
 
-  test('search bar toggle - open, type, and close', async () => {
+  test('medium (900x600) and minimum (640x400) sizes - toolbar, search, sidebar', async () => {
     const { app, page } = await TestHelpers.launchApp();
 
-    await resizeWindow(app, page, 1280, 800);
+    // Medium: sidebar open, toolbar visible and not overflowing
+    await resizeWindow(app, page, 900, 600);
+    await expect(page.locator('[data-testid="nav-library"]')).toBeVisible();
+    const toolbar = page.locator('.MuiToolbar-root, [class*="TopToolbar"]');
+    if ((await toolbar.count()) > 0) {
+      await expect(toolbar.first()).toBeVisible();
+    }
+    await TestHelpers.takeScreenshot(page, 'ui-medium-900x600-library');
 
-    // Screenshot before opening search
-    await TestHelpers.takeScreenshot(page, 'ui-search-1-before-open');
-
-    // Click the search toggle button
-    const searchToggle = page.locator(SEARCH_TOGGLE);
-    await expect(searchToggle).toBeVisible();
-    await searchToggle.click();
-    await expect(page.locator(SEARCH_INPUT)).toBeVisible();
-
-    // Screenshot with search bar open (empty)
-    await TestHelpers.takeScreenshot(page, 'ui-search-2-open-empty');
-
-    // Type into the search field
-    const searchInput = page.locator(SEARCH_INPUT);
-    await searchInput.fill('Test');
-    await expect(searchInput).toHaveValue('Test');
-
-    // Screenshot with search bar open and text typed
-    await TestHelpers.takeScreenshot(page, 'ui-search-3-open-with-text');
-
-    // Close search by clicking the toggle button again
-    await searchToggle.click();
-    await expect(page.locator(SEARCH_INPUT)).toBeHidden();
-
-    // Screenshot after closing search - check for doubling/whitespace
-    await TestHelpers.takeScreenshot(page, 'ui-search-4-after-close');
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('search bar at minimum size (640x400)', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
+    // Minimum: sidebar open
     await resizeWindow(app, page, 640, 400);
+    await TestHelpers.takeScreenshot(page, 'ui-min-640x400-sidebar-open');
 
-    // Screenshot before opening search at small size
+    // Minimum: search bar open and close
     await TestHelpers.takeScreenshot(page, 'ui-search-min-1-before');
-
-    // Click the search toggle button
     const searchToggle = page.locator(SEARCH_TOGGLE);
     await expect(searchToggle).toBeVisible();
     await searchToggle.click();
     await expect(page.locator(SEARCH_INPUT)).toBeVisible();
-
-    // Screenshot with search bar open at small size
     await TestHelpers.takeScreenshot(page, 'ui-search-min-2-open');
-
-    // Close search
     await searchToggle.click();
     await expect(page.locator(SEARCH_INPUT)).toBeHidden();
-
-    // Screenshot after closing search at small size
     await TestHelpers.takeScreenshot(page, 'ui-search-min-3-after-close');
 
-    await TestHelpers.closeApp(app);
-  });
-
-  test('compact layout - row density verification', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    await resizeWindow(app, page, 1280, 800);
-
-    // Verify that rows are visible (Apple Music-matched 22px rows)
-    await expect
-      .poll(() => page.locator('[data-track-id]').count())
-      .toBeGreaterThanOrEqual(20);
-
-    await TestHelpers.takeScreenshot(page, 'ui-compact-row-density');
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('compact layout - sidebar density verification', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    await resizeWindow(app, page, 1280, 800);
-
-    // Verify sidebar is visible
-    await expect(page.locator('[data-testid="nav-library"]')).toBeVisible();
-
-    // Verify playlist items are present in sidebar
-    await expect(page.locator('[data-playlist-id]').first()).toBeVisible();
-
-    await TestHelpers.takeScreenshot(page, 'ui-compact-sidebar-density');
+    // Minimum: sidebar closed, tracks still visible
+    await page.locator('[data-testid="sidebar-toggle-close"]').click();
+    await expect(page.locator('[data-testid="nav-library"]')).toBeHidden();
+    await TestHelpers.takeScreenshot(page, 'ui-min-640x400-sidebar-closed');
+    await expect(page.locator('[data-track-id]').first()).toBeVisible();
 
     await TestHelpers.closeApp(app);
   });

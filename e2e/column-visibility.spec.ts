@@ -70,95 +70,46 @@ function updateColumnVisibilityInDb(
 }
 
 test.describe('Column Visibility', () => {
-  test('right-click header opens column visibility menu', async () => {
+  test('right-click header menu lists columns; unchecking hides and re-checking shows a column', async () => {
     const { app, page } = await TestHelpers.launchApp();
 
-    // Wait for the library table to render
     await page.waitForSelector('.vt-table', { timeout: 10000 });
+    expect(await getColumnHeaders(page)).toContain('Genre');
 
-    // Right-click on the first header cell
+    // Right-click on the first header cell opens the column menu
     const firstHeader = page.locator('.vt-thead th:not(.vt-th-filler)').first();
     await firstHeader.click({ button: 'right' });
-
-    // Wait for the MUI menu to appear
     await page.waitForSelector('[role="menu"]', { timeout: 5000 });
 
-    // Verify menu items exist with checkboxes
+    // Menu items exist for the expected columns
     const menuItems = page.locator('[role="menu"] [role="menuitem"]');
-    const count = await menuItems.count();
-    expect(count).toBeGreaterThan(3);
-
-    // Verify expected column names appear in the menu
+    expect(await menuItems.count()).toBeGreaterThan(3);
     const menuText = await page.evaluate(() => {
       const items = document.querySelectorAll(
         '[role="menu"] [role="menuitem"]',
       );
       return Array.from(items).map((item) => item.textContent?.trim() || '');
     });
-
     expect(menuText).toContain('Title');
     expect(menuText).toContain('Artist');
     expect(menuText).toContain('Album');
     expect(menuText).toContain('Genre');
 
-    await TestHelpers.closeApp(app);
-  });
-
-  test('unchecking a column hides it', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    await page.waitForSelector('.vt-table', { timeout: 10000 });
-
-    // Get initial headers
-    const initialHeaders = await getColumnHeaders(page);
-    expect(initialHeaders).toContain('Genre');
-
-    // Right-click a header to open the menu
-    const firstHeader = page.locator('.vt-thead th:not(.vt-th-filler)').first();
-    await firstHeader.click({ button: 'right' });
-    await page.waitForSelector('[role="menu"]', { timeout: 5000 });
-
-    // Click "Genre" menu item to uncheck it
-    const genreMenuItem = page.locator('[role="menuitem"]', {
-      hasText: 'Genre',
-    });
-    await genreMenuItem.click();
-
-    // Wait for the column to actually disappear from the header row
-    await expect.poll(() => getColumnHeaders(page)).not.toContain('Genre');
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('re-checking a column shows it', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    await page.waitForSelector('.vt-table', { timeout: 10000 });
-
-    // First hide Genre
-    const header1 = page.locator('.vt-thead th:not(.vt-th-filler)').first();
-    await header1.click({ button: 'right' });
-    await page.waitForSelector('[role="menu"]', { timeout: 5000 });
-
-    const genreItem1 = page.locator('[role="menuitem"]', { hasText: 'Genre' });
-    await genreItem1.click();
-
-    // Verify Genre is hidden
+    // Unchecking Genre hides the column
+    await page.locator('[role="menuitem"]', { hasText: 'Genre' }).click();
     await expect.poll(() => getColumnHeaders(page)).not.toContain('Genre');
 
     // Close the menu by pressing Escape
     await page.keyboard.press('Escape');
     await expect(page.locator('[role="menu"]')).toBeHidden();
 
-    // Right-click again and re-check Genre
-    const header2 = page.locator('.vt-thead th:not(.vt-th-filler)').first();
-    await header2.click({ button: 'right' });
+    // Right-click again and re-check Genre: the column comes back
+    await page
+      .locator('.vt-thead th:not(.vt-th-filler)')
+      .first()
+      .click({ button: 'right' });
     await page.waitForSelector('[role="menu"]', { timeout: 5000 });
-
-    const genreItem2 = page.locator('[role="menuitem"]', { hasText: 'Genre' });
-    await genreItem2.click();
-
-    // Verify Genre is visible again
+    await page.locator('[role="menuitem"]', { hasText: 'Genre' }).click();
     await expect.poll(() => getColumnHeaders(page)).toContain('Genre');
 
     await TestHelpers.closeApp(app);
