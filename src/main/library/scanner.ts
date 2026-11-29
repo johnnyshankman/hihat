@@ -356,9 +356,11 @@ async function copyFileToLibrary(
       return targetPath;
     }
 
-    // Default behavior: use metadata to create artist/album folder structure
+    // Default behavior: use metadata to create artist/album folder structure.
+    // Prefer the album artist so tracks with featured artists (e.g. artist
+    // "50 Cent, Eminem") land in the same folder as the rest of their album.
     const { common } = metadata;
-    const artist = common.artist || 'Unknown Artist';
+    const artist = common.albumartist || common.artist || 'Unknown Artist';
     const album = common.album || 'Unknown Album';
 
     // Create sanitized folder names
