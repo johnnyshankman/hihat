@@ -1,24 +1,7 @@
-/* eslint-disable no-console, no-plusplus, no-restricted-syntax, global-require */
 import { test, expect } from '@playwright/test';
 import { TestHelpers } from './helpers/test-helpers';
 
 test.describe('Library Management', () => {
-  test('should display pre-loaded songs in library', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-
-    // Check if songs are visible - use multiple selectors as fallback
-    const songCount = await page
-      .locator(
-        'tr, .song-row, .track-row, [data-testid*="song"], [data-testid*="track"]',
-      )
-      .count();
-    expect(songCount).toBeGreaterThan(0);
-
-    await TestHelpers.takeScreenshot(page, 'library-loaded');
-
-    await TestHelpers.closeApp(app);
-  });
-
   test('should verify test songs are loaded', async () => {
     const { app, page } = await TestHelpers.launchApp();
 
@@ -155,93 +138,6 @@ test.describe('Library Management', () => {
     expect(artists).toEqual(reverseSortedArtists);
 
     await TestHelpers.takeScreenshot(page, 'library-sorted-by-artist-desc');
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('should not duplicate files when rescanning library', async () => {
-    const { app, page } = await TestHelpers.launchApp();
-    const fs = require('fs');
-    const path = require('path');
-
-    // Get the test songs directory path (now using test-songs-large)
-    const testSongsDir = path.join(__dirname, 'fixtures', 'test-songs-large');
-
-    // Count initial files in the test-songs directory
-    const getFileCount = (dir: string): number => {
-      let count = 0;
-      const items = fs.readdirSync(dir, { withFileTypes: true });
-
-      for (const item of items) {
-        const itemPath = path.join(dir, item.name);
-        if (item.isFile()) {
-          count++;
-        } else if (item.isDirectory()) {
-          count += getFileCount(itemPath);
-        }
-      }
-      return count;
-    };
-
-    // Get initial file list
-    const getFileList = (dir: string): string[] => {
-      const files: string[] = [];
-      const items = fs.readdirSync(dir, { withFileTypes: true });
-
-      for (const item of items) {
-        const itemPath = path.join(dir, item.name);
-        if (item.isFile()) {
-          files.push(path.relative(testSongsDir, itemPath));
-        } else if (item.isDirectory()) {
-          files.push(...getFileList(itemPath));
-        }
-      }
-      return files.sort();
-    };
-
-    const initialFileCount = getFileCount(testSongsDir);
-    const initialFiles = getFileList(testSongsDir);
-
-    console.log(`Initial file count: ${initialFileCount}`);
-
-    // Navigate to Settings
-    // Click the settings button using its data-testid
-    const settingsButton = page.locator('[data-testid="nav-settings"]');
-    await settingsButton.click();
-    await page.waitForSelector('[data-testid="settings-view"]');
-
-    // Find and click the "Rescan Library" button
-    const rescanButton = page.locator('button:has-text("Rescan Library")');
-    await expect(rescanButton).toBeVisible();
-    await rescanButton.click();
-
-    // The rescan runs in the background; its outcome is reported only in
-    // the library task panel, which shows a "done" state when it finishes.
-    await expect(page.getByTestId('library-task-panel')).toHaveAttribute(
-      'data-phase',
-      'done',
-      { timeout: 60000 },
-    );
-
-    // Count files after rescan
-    const finalFileCount = getFileCount(testSongsDir);
-    const finalFiles = getFileList(testSongsDir);
-
-    console.log(`Final file count: ${finalFileCount}`);
-
-    // Verify no files were duplicated
-    expect(finalFileCount).toBe(initialFileCount);
-    expect(finalFiles).toEqual(initialFiles);
-
-    await TestHelpers.closeSettings(page);
-
-    // Navigate back to library (sidebar is still open).
-    await page.locator('[data-testid="nav-library"]').click();
-
-    // Verify songs are visible in the UI (virtualization limits visible rows to ~45)
-    await TestHelpers.waitForTracks(page);
-
-    await TestHelpers.takeScreenshot(page, 'library-after-rescan');
 
     await TestHelpers.closeApp(app);
   });

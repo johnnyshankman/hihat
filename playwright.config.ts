@@ -6,9 +6,14 @@ export default defineConfig({
   timeout: 60000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // One retry is enough to absorb a flaky test; more just multiplies the
+  // cost of a real failure.
+  retries: process.env.CI ? 1 : 0,
+  // Specs share fixture files on disk (the test databases and songs), so they
+  // must run one at a time per machine. CI gets its parallelism by sharding
+  // across runners instead (see .github/workflows/prcheck.yml).
   workers: 1,
-  reporter: process.env.CI ? [['html'], ['github']] : 'list',
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
