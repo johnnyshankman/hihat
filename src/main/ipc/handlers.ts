@@ -6,7 +6,7 @@
  * `IPCHandler<C>` so the renderer's `window.electron.<domain>.<method>(...)`
  * call resolves to a single typed response (or rejects with an Error).
  *
- * Streaming / fire-and-forget event handlers (e.g. rsync progress
+ * Streaming / fire-and-forget event handlers (e.g. backup progress
  * during library backup) live in a sibling file because they use
  * `ipcMain.on` + `event.reply()` and don't fit the typed invoke shape.
  * See `backupHandlers.ts`.

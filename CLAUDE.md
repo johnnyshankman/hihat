@@ -35,9 +35,11 @@ src/
     ipc/handlers.ts         # Domain handler implementations (tracks, playlists, settings, etc.)
     ipc/register.ts         # Typed IPC dispatch — single source of truth for channel registration
     ipc/validateSender.ts   # Sender-frame validation for every ipcMain.handle call
-    ipc/backupHandlers.ts   # Library backup via rsync
+    ipc/backupHandlers.ts   # Library backup: keeps a folder an exact copy of the library
     library/scanner.ts      # Music file scanner and metadata extractor
     library/libraryTask.ts  # One-at-a-time lock for scan/import/backup, interrupted-task marker
+    library/backupPlan.ts   # Pure backup diff (new/changed/moved/removed), NFC-normalized paths
+    library/backupSync.ts   # Lists folders, applies a backup plan (atomic copies, trash, marker)
     migration/v1ToV2.ts     # v1 -> v2 data migration
     main.ts                 # App entry, window creation, protocol registration
     menu.ts                 # macOS menu bar
@@ -138,6 +140,7 @@ When a component pulls anything out of a Zustand store — whether that's readin
 - **The visible library changes once, at the end.** During a scan/import, `tracks:getAll` serves a snapshot taken when the task started, and renderer track mutations patch the cache instead of refetching. `library:scanComplete` triggers the single refresh, then `reconcileWithLibrary()` stops playback if the current song is gone and re-preloads next-up if it changed.
 - Renderer state mirrors main-process events (`library:taskStarted` / `library:taskEnded` / progress); `useLibraryTaskEvents` rehydrates from `library:getTaskState` after a reload.
 - **Crash safety:** every DB write goes through `writeFileAtomic`; a last-known-good `.bak` is refreshed each launch and used if the DB can't be opened (the bad file is moved aside, never deleted). A marker file records a running task; if it survives to the next launch the panel offers to finish it. Imports copy via `*.hihat-partial` + rename. Quitting mid-task prompts first, then stops the task at a checkpoint and flushes writes.
+- **Backup is a sync, not an rsync.** It makes the backup folder an exact copy of the library: new and changed files are copied, moves become renames, and files no longer in the library go to `.hihat-trash/<run>/` in the backup (emptied after the next successful run), never deleted outright. A `.hihat-backup` marker file marks folders hihat may clean up; an unmarked non-empty folder is only cleaned after the user agrees. The run refuses if the music folder looks disconnected, and asks before unusually large removals.
 - E2E: `TEST_SCAN_BATCH_DELAY_MS` (TEST_MODE only, read per batch) slows scans so specs can act mid-task; `TestHelpers.setScanBatchDelay` changes it at runtime.
 
 ### Audio Playback

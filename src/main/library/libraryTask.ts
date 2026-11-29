@@ -17,7 +17,7 @@
  *     renderer (including one reloaded mid-task, with an empty cache)
  *     sees the library change once, when the task completes.
  *   - A cooperative stop flag lets a graceful quit end the task at its
- *     next checkpoint, and a registered child process (rsync) is killed.
+ *     next checkpoint, and a registered child process, if any, is killed.
  *
  * Every transition is pushed to the renderer as `library:taskStarted` /
  * `library:taskEnded`, so the UI follows the main process rather than
