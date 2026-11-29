@@ -20,6 +20,25 @@ const TEST_DB_SQL = 'test-db.sql';
 // only buys headroom on a loaded CI machine.
 const READY_TIMEOUT = 20000;
 
+/**
+ * Remove a test database and the files the app keeps beside it (atomic
+ * write temp file, last-known-good backup, moved-aside corrupt copies,
+ * interrupted-task marker), so one spec's leftovers can't leak into the
+ * next launch.
+ */
+function removeDatabaseAndSidecars(dbPath: string): void {
+  const dir = path.dirname(dbPath);
+  const base = path.basename(dbPath);
+  fs.readdirSync(dir)
+    .filter(
+      (name) =>
+        name === base ||
+        name.startsWith(`${base}.`) ||
+        name === 'library-task.json',
+    )
+    .forEach((name) => fs.rmSync(path.join(dir, name), { force: true }));
+}
+
 export class TestHelpers {
   static async initializeTestDatabase(
     dbPath: string,
@@ -106,14 +125,23 @@ export class TestHelpers {
     });
   }
 
-  static async launchApp(): Promise<{ app: ElectronApplication; page: Page }> {
+  static async launchApp(
+    options: {
+      /** Extra env vars for the main process (e.g. TEST_TRACKS_LOAD_DELAY_MS). */
+      env?: Record<string, string>;
+      /**
+       * Wait for track rows before resolving. Pass false to observe the
+       * renderer while the library is still loading.
+       */
+      waitForReady?: boolean;
+    } = {},
+  ): Promise<{ app: ElectronApplication; page: Page }> {
+    const { env: extraEnv = {}, waitForReady = true } = options;
     const testDbPath = path.join(__dirname, '../fixtures/test-db.sqlite');
     const songsPath = path.join(__dirname, `../fixtures/${TEST_SONGS_DIR}`);
 
     // Clean test database for fresh start
-    if (fs.existsSync(testDbPath)) {
-      fs.unlinkSync(testDbPath);
-    }
+    removeDatabaseAndSidecars(testDbPath);
 
     // Initialize the test database with seed data
     await this.initializeTestDatabase(testDbPath, songsPath);
@@ -136,12 +164,14 @@ export class TestHelpers {
         TEST_MODE: 'true',
         TEST_DB_PATH: testDbPath,
         TEST_SONGS_PATH: songsPath,
+        ...extraEnv,
       },
       timeout: 30000,
     });
 
     const page = await app.firstWindow();
     await page.waitForLoadState('domcontentloaded');
+    if (!waitForReady) return { app, page };
     // The seeded library is the readiness signal: once rows are in the DOM the
     // renderer has booted, queries have resolved and the virtual table has laid
     // out. No arbitrary sleep required.
@@ -155,18 +185,29 @@ export class TestHelpers {
     return { app, page };
   }
 
-  static async launchAppAsBrandNewUser(): Promise<{
+  static async launchAppAsBrandNewUser(
+    options: {
+      /**
+       * Seed the settings row with the test songs folder as libraryPath
+       * (default). Pass false for a true first launch where the user has
+       * never chosen a music folder.
+       */
+      withLibraryPath?: boolean;
+    } = {},
+  ): Promise<{
     app: ElectronApplication;
     page: Page;
   }> {
+    const { withLibraryPath = true } = options;
     const testDbPath = path.join(__dirname, '../fixtures/new-user-db.sqlite');
     const songsPath = path.join(__dirname, `../fixtures/${TEST_SONGS_DIR}`);
 
-    if (fs.existsSync(testDbPath)) {
-      fs.unlinkSync(testDbPath);
-    }
+    removeDatabaseAndSidecars(testDbPath);
 
-    await this.initializeNewUserDatabase(testDbPath, songsPath);
+    await this.initializeNewUserDatabase(
+      testDbPath,
+      withLibraryPath ? songsPath : '',
+    );
 
     const appPath = path.join(__dirname, '../../release/app');
     const mainJsPath = path.join(appPath, 'dist/main/main.js');
@@ -191,10 +232,10 @@ export class TestHelpers {
 
     const page = await app.firstWindow();
     await page.waitForLoadState('domcontentloaded');
-    // A brand new user has no tracks, so the empty-state CTA is the readiness
-    // signal. MainLayout only renders it once the tracks/playlists queries have
-    // settled, so seeing it means the renderer is fully booted.
-    await page.waitForSelector('text=Your library is empty', {
+    // A brand new user has no tracks, so the welcome panel is the readiness
+    // signal. Library only renders it once the tracks query has settled, so
+    // seeing it means the renderer is fully booted.
+    await page.waitForSelector('[data-testid="library-welcome"]', {
       timeout: READY_TIMEOUT,
     });
 
@@ -206,11 +247,154 @@ export class TestHelpers {
     return { app, page };
   }
 
+  /**
+   * Launch against `dbPath`. With `seedLibraryPath` the database is
+   * recreated as a brand-new user whose music folder is that path;
+   * without it the existing database and its sidecar files are reused,
+   * as on a relaunch after a quit or crash. Resolves once the DOM is
+   * loaded; callers wait for their own readiness signal.
+   */
+  static async launchWithDatabase(options: {
+    dbPath: string;
+    seedLibraryPath?: string;
+    env?: Record<string, string>;
+  }): Promise<{ app: ElectronApplication; page: Page }> {
+    const { dbPath, seedLibraryPath, env: extraEnv = {} } = options;
+    if (seedLibraryPath !== undefined) {
+      removeDatabaseAndSidecars(dbPath);
+      await this.initializeNewUserDatabase(dbPath, seedLibraryPath);
+    }
+
+    const appPath = path.join(__dirname, '../../release/app');
+    if (!fs.existsSync(path.join(appPath, 'dist/main/main.js'))) {
+      throw new Error(
+        'Application not built. Please run "npm run build" first.',
+      );
+    }
+
+    const app = await electron.launch({
+      args: [appPath],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TEST_MODE: 'true',
+        TEST_DB_PATH: dbPath,
+        ...extraEnv,
+      },
+      timeout: 30000,
+    });
+    const page = await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+    return { app, page };
+  }
+
+  /**
+   * Copy `count` fixture songs (starting at `offset`, in file name order)
+   * into `dir`, creating it if needed. Returns the copied file names.
+   */
+  static copyFixtureSongs(dir: string, count: number, offset = 0): string[] {
+    fs.mkdirSync(dir, { recursive: true });
+    const source = this.testSongsPath();
+    const names = fs
+      .readdirSync(source)
+      .filter((name) => name.endsWith('.mp3'))
+      .sort()
+      .slice(offset, offset + count);
+    names.forEach((name) =>
+      fs.copyFileSync(path.join(source, name), path.join(dir, name)),
+    );
+    return names;
+  }
+
+  /**
+   * Tracks persisted in the database file on disk. Unlike
+   * `tracks.getAll()`, which serves the pre-task snapshot while a scan
+   * runs, this sees what has actually been written.
+   */
+  static async countTracksOnDisk(dbPath: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READONLY, (err) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        db.get('SELECT COUNT(*) AS n FROM tracks', (queryErr, row) => {
+          db.close();
+          if (queryErr) reject(queryErr);
+          else resolve((row as { n: number }).n);
+        });
+      });
+    });
+  }
+
+  /** Slow every scan/import batch from now on (0 restores full speed). */
+  static async setScanBatchDelay(
+    app: ElectronApplication,
+    delayMs: number,
+  ): Promise<void> {
+    await app.evaluate((_electron, ms) => {
+      process.env.TEST_SCAN_BATCH_DELAY_MS = String(ms);
+    }, delayMs);
+  }
+
   static async closeApp(app: ElectronApplication): Promise<void> {
+    // Quitting while a library task runs asks for confirmation; answer
+    // "Quit" so a spec that ends mid-scan can't hang on the prompt.
+    await this.stubQuitPrompt(app, 'quit').catch(() => undefined);
     await app.close();
   }
 
+  /**
+   * Answer the "a library task is still running" quit prompt without UI.
+   * Records each prompt shown; read them back with `quitPromptCalls`.
+   */
+  static async stubQuitPrompt(
+    app: ElectronApplication,
+    answer: 'quit' | 'keepRunning',
+  ): Promise<void> {
+    await app.evaluate(
+      ({ dialog }, response) => {
+        const g = dialog as unknown as { quitPromptCalls: string[] };
+        g.quitPromptCalls = g.quitPromptCalls ?? [];
+        // eslint-disable-next-line no-param-reassign
+        dialog.showMessageBox = (async (...args: unknown[]) => {
+          const options = args[args.length - 1] as { message?: string };
+          g.quitPromptCalls.push(options.message ?? '');
+          return { response, checkboxChecked: false };
+        }) as unknown as typeof dialog.showMessageBox;
+      },
+      answer === 'quit' ? 1 : 0,
+    );
+  }
+
+  /** Messages of the quit prompts shown since `stubQuitPrompt`. */
+  static async quitPromptCalls(app: ElectronApplication): Promise<string[]> {
+    return app.evaluate(
+      ({ dialog }) =>
+        (dialog as unknown as { quitPromptCalls?: string[] }).quitPromptCalls ??
+        [],
+    );
+  }
+
+  /** Resolve once every finite CSS animation and transition has finished. */
+  static async settleAnimations(page: Page): Promise<void> {
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    );
+  }
+
+  /**
+   * Save a full-page screenshot for visual review. Skipped in CI, where
+   * nobody reads them (Playwright still captures its own screenshot on
+   * failure). Set E2E_SCREENSHOTS=1 to take them in CI anyway.
+   */
   static async takeScreenshot(page: Page, name: string): Promise<void> {
+    if (process.env.CI && !process.env.E2E_SCREENSHOTS) return;
     await page.screenshot({
       path: path.join(__dirname, `../screenshots/${name}.png`),
       fullPage: true,
@@ -332,17 +516,70 @@ export class TestHelpers {
     timeout = 30000,
   ): Promise<void> {
     await expect
-      .poll(
-        async () => {
-          const text = await page
-            .locator('[data-testid="player-elapsed-time"]')
-            .textContent();
-          const [mins, secs] = (text ?? '0:00').split(':');
-          return parseInt(mins, 10) * 60 + parseInt(secs, 10);
-        },
-        { timeout },
-      )
+      .poll(() => this.elapsedSeconds(page), { timeout })
       .toBeGreaterThanOrEqual(seconds);
+  }
+
+  /** The player's elapsed-time readout, in whole seconds. */
+  static async elapsedSeconds(page: Page): Promise<number> {
+    const text = await page
+      .locator('[data-testid="player-elapsed-time"]')
+      .textContent();
+    const [mins, secs] = (text ?? '0:00').split(':');
+    return parseInt(mins, 10) * 60 + parseInt(secs, 10);
+  }
+
+  /**
+   * Replace the native open dialog in the main process so it resolves
+   * without UI: to `filePaths`, or as canceled when `filePaths` is null.
+   * Each call is recorded; read them back with `openDialogCalls`.
+   */
+  static async stubOpenDialog(
+    app: ElectronApplication,
+    filePaths: string[] | null,
+  ): Promise<void> {
+    await app.evaluate(({ dialog }, selected) => {
+      // Recorded on the dialog module itself so no globals are needed.
+      const g = dialog as unknown as {
+        openDialogCalls: { hasParentWindow: boolean }[];
+      };
+      g.openDialogCalls = [];
+      // eslint-disable-next-line no-param-reassign
+      dialog.showOpenDialog = (async (...args: unknown[]) => {
+        // showOpenDialog(window, options) vs showOpenDialog(options)
+        g.openDialogCalls.push({ hasParentWindow: args.length === 2 });
+        return selected
+          ? { canceled: false, filePaths: selected }
+          : { canceled: true, filePaths: [] };
+      }) as unknown as typeof dialog.showOpenDialog;
+    }, filePaths);
+  }
+
+  /** Calls recorded by `stubOpenDialog` since it was installed. */
+  static async openDialogCalls(
+    app: ElectronApplication,
+  ): Promise<{ hasParentWindow: boolean }[]> {
+    return app.evaluate(
+      ({ dialog }) =>
+        (
+          dialog as unknown as {
+            openDialogCalls: { hasParentWindow: boolean }[];
+          }
+        ).openDialogCalls,
+    );
+  }
+
+  /** Make the next native "choose folder" dialog resolve to `folderPath`. */
+  static async stubDirectoryDialog(
+    app: ElectronApplication,
+    folderPath: string,
+  ): Promise<void> {
+    await this.stubOpenDialog(app, [folderPath]);
+  }
+
+  /** Absolute path to the fixture music folder used by every spec. */
+  static testSongsPath(): string {
+    return path.join(__dirname, `../fixtures/${TEST_SONGS_DIR}`);
   }
 
   static async importSongs(page: Page): Promise<void> {
@@ -358,6 +595,17 @@ export class TestHelpers {
     // The scan resolves in the main process, then `scanCompleteInvalidator`
     // refreshes the tracks query — wait for the rows, not a fixed delay.
     await this.waitForTracks(page, 30000);
+  }
+
+  /**
+   * Close the Settings drawer with its close button. Escape is unreliable
+   * once a task button has been clicked: the button disables itself, focus
+   * falls to <body>, and MUI only pulls focus back into the drawer while
+   * the window has OS focus, which CI runners don't guarantee.
+   */
+  static async closeSettings(page: Page): Promise<void> {
+    await page.getByTestId('settings-close').click();
+    await expect(page.getByTestId('settings-view')).toHaveCount(0);
   }
 
   static async navigateToView(
@@ -433,9 +681,7 @@ export class TestHelpers {
       '../fixtures/test-userConfig.json',
     );
 
-    if (fs.existsSync(testDbPath)) {
-      fs.unlinkSync(testDbPath);
-    }
+    removeDatabaseAndSidecars(testDbPath);
     this.cleanupMigrationFiles(legacyConfigPath);
 
     this.prepareMigrationFixture(legacyConfigPath, songsPath);

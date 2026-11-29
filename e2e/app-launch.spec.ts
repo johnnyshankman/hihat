@@ -2,31 +2,18 @@ import { test, expect } from '@playwright/test';
 import { TestHelpers } from './helpers/test-helpers';
 
 test.describe('Application Launch', () => {
-  test('should launch the application successfully', async () => {
-    const { app } = await TestHelpers.launchApp();
+  test('launches and displays the default main UI components', async () => {
+    const { app, page } = await TestHelpers.launchApp();
 
-    const title = await app.evaluate(async ({ app: electronApp }) => {
+    // The app reports its name and the window's renderer hasn't crashed
+    const name = await app.evaluate(async ({ app: electronApp }) => {
       return electronApp.getName();
     });
-
-    expect(title).toBe('hihat');
-
-    const windowState = await app.evaluate(async ({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows()[0];
-      return {
-        isVisible: window.isVisible(),
-        isDevToolsOpened: window.webContents.isDevToolsOpened(),
-        isCrashed: window.webContents.isCrashed(),
-      };
+    expect(name).toBe('hihat');
+    const isCrashed = await app.evaluate(async ({ BrowserWindow }) => {
+      return BrowserWindow.getAllWindows()[0].webContents.isCrashed();
     });
-
-    expect(windowState.isCrashed).toBe(false);
-
-    await TestHelpers.closeApp(app);
-  });
-
-  test('should display default main UI components', async () => {
-    const { app, page } = await TestHelpers.launchApp();
+    expect(isCrashed).toBe(false);
 
     // 1. Check for sidebar/drawer
     const drawer = await page.locator('.MuiDrawer-root').isVisible();

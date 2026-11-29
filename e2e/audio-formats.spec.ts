@@ -21,89 +21,19 @@ async function searchForTrack(
 }
 
 test.describe('Audio Format Support', () => {
-  test.describe('Display', () => {
-    test('FLAC track displays correct metadata', async () => {
+  // Display and playback share one launch per format.
+  // NOTE: Raw ADTS .aac files may not play in Gapless-5 (Web Audio API).
+  // The M4A format (AAC in MP4 container) is covered by edit-metadata.spec.ts.
+  ['FLAC', 'WAV', 'OGG', 'AAC'].forEach((format) => {
+    test(`${format} track displays correct metadata and plays`, async () => {
       const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test FLAC Song');
+      const title = `Test ${format} Song`;
+      const track = await searchForTrack(page, title);
 
       await expect(track).toBeVisible();
-      await expect(track).toContainText('Test FLAC Song');
+      await expect(track).toContainText(title);
       await expect(track).toContainText('Test Artist');
       await expect(track).toContainText('Test Album');
-
-      await TestHelpers.closeApp(app);
-    });
-
-    test('WAV track displays correct metadata', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test WAV Song');
-
-      await expect(track).toBeVisible();
-      await expect(track).toContainText('Test WAV Song');
-      await expect(track).toContainText('Test Artist');
-      await expect(track).toContainText('Test Album');
-
-      await TestHelpers.closeApp(app);
-    });
-
-    test('OGG track displays correct metadata', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test OGG Song');
-
-      await expect(track).toBeVisible();
-      await expect(track).toContainText('Test OGG Song');
-      await expect(track).toContainText('Test Artist');
-      await expect(track).toContainText('Test Album');
-
-      await TestHelpers.closeApp(app);
-    });
-
-    test('AAC track displays correct metadata', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test AAC Song');
-
-      await expect(track).toBeVisible();
-      await expect(track).toContainText('Test AAC Song');
-      await expect(track).toContainText('Test Artist');
-      await expect(track).toContainText('Test Album');
-
-      await TestHelpers.closeApp(app);
-    });
-  });
-
-  test.describe('Playback', () => {
-    test('FLAC track plays successfully', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test FLAC Song');
-
-      await TestHelpers.startPlayback(page, track);
-
-      await TestHelpers.closeApp(app);
-    });
-
-    test('WAV track plays successfully', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test WAV Song');
-
-      await TestHelpers.startPlayback(page, track);
-
-      await TestHelpers.closeApp(app);
-    });
-
-    test('OGG track plays successfully', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test OGG Song');
-
-      await TestHelpers.startPlayback(page, track);
-
-      await TestHelpers.closeApp(app);
-    });
-
-    // NOTE: Raw ADTS .aac files may not play in Gapless-5 (Web Audio API).
-    // The M4A format (AAC in MP4 container) is already tested and known to work.
-    test('AAC track plays successfully', async () => {
-      const { app, page } = await TestHelpers.launchApp();
-      const track = await searchForTrack(page, 'Test AAC Song');
 
       await TestHelpers.startPlayback(page, track);
 
