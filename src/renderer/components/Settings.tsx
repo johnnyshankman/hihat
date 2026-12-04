@@ -393,9 +393,11 @@ export default function Settings({ onClose }: SettingsProps) {
             sx={{ display: 'block', mb: 2 }}
             variant="caption"
           >
-            Copy your music library to an external drive or another folder. Only
-            new and changed files are copied each time, so backups after the
-            first one are fast. Your existing backup files are never removed.
+            Keep a copy of your music library on an external drive or in another
+            folder. Each backup copies only new and changed songs, and songs you
+            removed from your library are removed from the backup too, so it
+            always matches. Removed songs are kept in a .hihat-trash folder in
+            the backup until your next backup.
           </Typography>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Button

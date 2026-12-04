@@ -58,12 +58,23 @@ export interface InterruptedLibraryTask {
   backupPath?: string;
 }
 
+/** What a successful backup changed in the backup folder. */
+export interface BackupSummary {
+  copied: number;
+  updated: number;
+  moved: number;
+  removed: number;
+  /** Files not in the library that the user chose to keep. */
+  keptExtra: number;
+}
+
 export interface LibraryTaskEnded {
   kind: LibraryTaskKind;
   outcome: 'success' | 'error' | 'stopped';
   message?: string;
   tracksAdded?: number;
   tracksRemoved?: number;
+  backup?: BackupSummary;
 }
 
 /** Set when the database file couldn't be opened at launch. */

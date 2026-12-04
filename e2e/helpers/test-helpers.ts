@@ -367,6 +367,49 @@ export class TestHelpers {
     );
   }
 
+  /**
+   * Answer every native message box by clicking the button at
+   * `response`, without UI. Records each one shown; read them back with
+   * `messageBoxCalls`.
+   */
+  static async stubMessageBox(
+    app: ElectronApplication,
+    response: number,
+  ): Promise<void> {
+    await app.evaluate(({ dialog }, answer) => {
+      const g = dialog as unknown as {
+        messageBoxCalls: { message: string; buttons: string[] }[];
+      };
+      g.messageBoxCalls = [];
+      // eslint-disable-next-line no-param-reassign
+      dialog.showMessageBox = (async (...args: unknown[]) => {
+        const options = args[args.length - 1] as {
+          message?: string;
+          buttons?: string[];
+        };
+        g.messageBoxCalls.push({
+          message: options.message ?? '',
+          buttons: options.buttons ?? [],
+        });
+        return { response: answer, checkboxChecked: false };
+      }) as unknown as typeof dialog.showMessageBox;
+    }, response);
+  }
+
+  /** Message boxes shown since `stubMessageBox`. */
+  static async messageBoxCalls(
+    app: ElectronApplication,
+  ): Promise<{ message: string; buttons: string[] }[]> {
+    return app.evaluate(
+      ({ dialog }) =>
+        (
+          dialog as unknown as {
+            messageBoxCalls?: { message: string; buttons: string[] }[];
+          }
+        ).messageBoxCalls ?? [],
+    );
+  }
+
   /** Messages of the quit prompts shown since `stubQuitPrompt`. */
   static async quitPromptCalls(app: ElectronApplication): Promise<string[]> {
     return app.evaluate(

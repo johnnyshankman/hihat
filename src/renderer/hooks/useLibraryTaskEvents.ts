@@ -10,11 +10,29 @@ function plural(count: number, noun: string): string {
   return `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+function backupDoneMessage(result: LibraryTaskEnded): string {
+  const b = result.backup;
+  if (!b) return 'Your library is backed up.';
+  const parts: string[] = [];
+  if (b.copied > 0) parts.push(`${b.copied.toLocaleString()} new`);
+  if (b.updated > 0) parts.push(`${b.updated.toLocaleString()} updated`);
+  if (b.moved > 0) parts.push(`${b.moved.toLocaleString()} moved`);
+  if (b.removed > 0) parts.push(`${b.removed.toLocaleString()} removed`);
+  let message =
+    parts.length > 0
+      ? `Your backup is up to date: ${parts.join(', ')}.`
+      : 'Your backup was already up to date.';
+  if (b.keptExtra > 0) {
+    message += ` Kept ${plural(b.keptExtra, 'file')} that aren't in your music folder.`;
+  }
+  return message;
+}
+
 /** One-line summary for the progress panel's done state. */
 function doneMessage(result: LibraryTaskEnded): string {
   const added = result.tracksAdded ?? 0;
   const removed = result.tracksRemoved ?? 0;
-  if (result.kind === 'backup') return 'Your library is backed up.';
+  if (result.kind === 'backup') return backupDoneMessage(result);
   if (result.kind === 'import') {
     return added > 0 ? `Added ${plural(added, 'song')}.` : 'No new songs.';
   }

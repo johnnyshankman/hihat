@@ -56,7 +56,14 @@ const testBatchDelayMs = (): number =>
     : 0;
 
 // Supported file extensions
-const SUPPORTED_EXTENSIONS = ['.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac'];
+export const SUPPORTED_EXTENSIONS = [
+  '.mp3',
+  '.m4a',
+  '.flac',
+  '.wav',
+  '.ogg',
+  '.aac',
+];
 
 // Number of parallel processes to use (75% of available CPUs)
 const PARALLEL_PROCESSES = Math.max(1, Math.floor(cpus().length * 0.75));
