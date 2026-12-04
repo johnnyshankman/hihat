@@ -257,7 +257,7 @@ test.describe('Backup sync', () => {
       ).toBe(old.toISOString());
 
       // Keep Extra Files: songs adopted without recopying, extras stay,
-      // and the folder isn't marked so the next run asks again.
+      // and the marker records the choice so the next run asks again.
       await TestHelpers.stubMessageBox(app, KEEP);
       expect(await backUp(app, page, backupDir)).toContain(
         "Kept 2 files that aren't in your music folder.",
@@ -274,7 +274,31 @@ test.describe('Backup sync', () => {
             fs.statSync(path.join(libraryDir, sampleRel)).mtimeMs,
         ),
       ).toBeLessThan(1);
-      expect(fs.existsSync(path.join(backupDir, MARKER))).toBe(false);
+      expect(
+        JSON.parse(fs.readFileSync(path.join(backupDir, MARKER), 'utf8'))
+          .keepExtraFiles,
+      ).toBe(true);
+
+      // Keeping extras again still backs up a same-size edit (times are
+      // trusted after adoption; it isn't treated as a time-only fix).
+      const edited = path.join(libraryDir, sampleRel);
+      const bytes = fs.readFileSync(edited);
+      bytes[200] = (bytes[200] + 1) % 256;
+      fs.writeFileSync(edited, bytes);
+      const later = new Date(Date.now() + 60_000);
+      fs.utimesSync(edited, later, later);
+      await TestHelpers.stubMessageBox(app, KEEP);
+      const keptAgain = await backUp(app, page, backupDir);
+      expect(keptAgain).toContain('Your backup is up to date: 1 updated.');
+      expect(keptAgain).toContain(
+        "Kept 2 files that aren't in your music folder.",
+      );
+      expect(snapshot(backupDir)[sampleRel]).toBe(
+        snapshot(libraryDir)[sampleRel],
+      );
+      expect((await TestHelpers.messageBoxCalls(app))[0].message).toBe(
+        "This folder has 2 files that aren't in your music folder.",
+      );
 
       // Make Exact Copy: extras go to the trash and the folder is marked.
       await TestHelpers.stubMessageBox(app, REMOVE);
@@ -283,10 +307,10 @@ test.describe('Backup sync', () => {
       );
       expect(snapshot(backupDir)).toEqual(snapshot(libraryDir));
       expect(trashFiles(backupDir)).toEqual(['notes.txt', 'removed-song.mp3']);
-      expect(fs.existsSync(path.join(backupDir, MARKER))).toBe(true);
-      expect(fs.statSync(path.join(backupDir, sampleRel)).ino).toBe(
-        sampleInode,
-      );
+      expect(
+        JSON.parse(fs.readFileSync(path.join(backupDir, MARKER), 'utf8'))
+          .keepExtraFiles,
+      ).toBe(false);
     } finally {
       await cleanup(app, libraryDir, backupDir);
     }
@@ -343,6 +367,52 @@ test.describe('Backup sync', () => {
       expect(await backUp(app, page, backupDir)).toContain('1 removed.');
       expect(await TestHelpers.messageBoxCalls(app)).toEqual([]);
       expect(snapshot(backupDir)).toEqual(snapshot(libraryDir));
+    } finally {
+      await cleanup(app, libraryDir, backupDir);
+    }
+  });
+
+  test('applies a rename that only changes capitalization', async () => {
+    const { app, page, libraryDir } = await launchWithLibrary();
+    const backupDir = newBackupDir();
+    try {
+      // The macOS default (and exFAT cards) ignore case, where this
+      // used to stop every later backup with "appeared while backing up".
+      const probe = path.join(backupDir, 'case-probe');
+      fs.writeFileSync(probe, '');
+      const ignoresCase = fs.existsSync(path.join(backupDir, 'CASE-PROBE'));
+      fs.unlinkSync(probe);
+      test.skip(!ignoresCase, 'needs a drive that ignores case');
+
+      await backUp(app, page, backupDir);
+      fs.renameSync(
+        path.join(libraryDir, 'Artist, Featured'),
+        path.join(libraryDir, 'ARTIST, FEATURED'),
+      );
+      const [song] = fs
+        .readdirSync(libraryDir)
+        .filter((name) => name.endsWith('.mp3'))
+        .sort();
+      fs.renameSync(
+        path.join(libraryDir, song),
+        path.join(libraryDir, song.toUpperCase()),
+      );
+      const inode = fs.statSync(path.join(backupDir, song)).ino;
+
+      expect(await backUp(app, page, backupDir)).toContain(
+        'Your backup was already up to date.',
+      );
+      // Same keys, same case: the backup's names now match exactly.
+      expect(snapshot(backupDir)).toEqual(snapshot(libraryDir));
+      expect(fs.readdirSync(backupDir)).toContain('ARTIST, FEATURED');
+      // Renamed in place, not recopied, and nothing went to the trash.
+      expect(fs.statSync(path.join(backupDir, song.toUpperCase())).ino).toBe(
+        inode,
+      );
+      expect(trashFiles(backupDir)).toEqual([]);
+      expect(await backUp(app, page, backupDir)).toContain(
+        'Your backup was already up to date.',
+      );
     } finally {
       await cleanup(app, libraryDir, backupDir);
     }

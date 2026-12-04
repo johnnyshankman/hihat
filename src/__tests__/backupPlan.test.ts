@@ -126,6 +126,82 @@ describe('computeBackupPlan', () => {
     expect(plan.update[0].backupRelPath).toBe(nfd);
   });
 
+  describe('on a drive that ignores case', () => {
+    it('matches names that differ only in case, and recases them', () => {
+      const plan = computeBackupPlan(
+        [f('The Beatles/Abbey Road/Come Together.mp3')],
+        [f('the beatles/Abbey Road/come together.mp3')],
+        { adopt: false, foldCase: true },
+      );
+      expect(plan.unchanged).toBe(1);
+      expect(plan.move).toEqual([]);
+      expect(plan.copy).toEqual([]);
+      expect(plan.remove).toEqual([]);
+      // Parent first; the child's path already uses the new parent case.
+      expect(plan.recase).toEqual([
+        { from: 'the beatles', to: 'The Beatles' },
+        {
+          from: 'The Beatles/Abbey Road/come together.mp3',
+          to: 'The Beatles/Abbey Road/Come Together.mp3',
+        },
+      ]);
+    });
+
+    it('lists each recased folder once', () => {
+      const plan = computeBackupPlan(
+        [f('ABC/1.mp3', 1), f('ABC/2.mp3', 2)],
+        [f('abc/1.mp3', 1), f('abc/2.mp3', 2)],
+        { adopt: false, foldCase: true },
+      );
+      expect(plan.recase).toEqual([{ from: 'abc', to: 'ABC' }]);
+    });
+
+    it('updates a changed file at its recased path', () => {
+      const plan = computeBackupPlan([f('Song.mp3', 2)], [f('song.mp3', 1)], {
+        adopt: false,
+        foldCase: true,
+      });
+      expect(plan.update[0].backupRelPath).toBe('Song.mp3');
+    });
+
+    it('keeps the backup spelling of a part that differs only in Unicode form', () => {
+      const nfd = 'beyoncé/x.mp3'.normalize('NFD');
+      const plan = computeBackupPlan([f('Beyoncé/x.mp3')], [f(nfd)], {
+        adopt: false,
+        foldCase: true,
+      });
+      expect(plan.recase).toEqual([
+        { from: 'beyoncé'.normalize('NFD'), to: 'Beyoncé' },
+      ]);
+      const same = computeBackupPlan(
+        [f('Beyoncé/x.mp3')],
+        [f('Beyoncé/x.mp3'.normalize('NFD'))],
+        {
+          adopt: false,
+          foldCase: true,
+        },
+      );
+      expect(same.recase).toEqual([]);
+    });
+
+    it('refuses library names the drive cannot tell apart', () => {
+      expect(() =>
+        computeBackupPlan([f('a.mp3'), f('A.mp3')], [], {
+          adopt: false,
+          foldCase: true,
+        }),
+      ).toThrow('differ only in capitalization');
+    });
+
+    it('treats case as significant when the drive does', () => {
+      const plan = computeBackupPlan([f('Song.mp3')], [f('song.mp3')], {
+        adopt: false,
+      });
+      expect(plan.recase).toEqual([]);
+      expect(plan.move).toHaveLength(1);
+    });
+  });
+
   describe('adopting a backup hihat did not make', () => {
     it('only fixes the time of same-size files instead of recopying', () => {
       const plan = computeBackupPlan(

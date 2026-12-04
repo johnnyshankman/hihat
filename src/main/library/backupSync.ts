@@ -15,9 +15,10 @@
  *   - Removals run last, after every copy succeeded.
  */
 
+/* eslint-disable no-await-in-loop, no-restricted-syntax -- backup steps run one at a time on purpose: their order is what keeps the backup safe */
+
 import path from 'path';
 import { promises as fsp } from 'fs';
-import { isDeepStrictEqual } from 'util';
 import {
   BackupPlan,
   FileEntry,
@@ -30,6 +31,26 @@ export const MARKER_NAME = '.hihat-backup';
 /** Inside the backup: files that left it, kept until the next run. */
 export const TRASH_DIR = '.hihat-trash';
 const PARTIAL_SUFFIX = '.hihat-partial';
+const RECASE_SUFFIX = '.hihat-recase';
+
+/**
+ * Folders the OS keeps at the root of a drive or card. Never part of a
+ * library or a backup, and usually unreadable (`.Trashes`), so listing
+ * them would stop a backup to a card's root.
+ */
+const SYSTEM_TOP_LEVEL_NAMES = [
+  '.Trashes',
+  '.Spotlight-V100',
+  '.fseventsd',
+  '.TemporaryItems',
+  '.DocumentRevisions-V100',
+  '.apdisk',
+  'System Volume Information',
+  '$RECYCLE.BIN',
+];
+
+const isNotFound = (error: unknown) =>
+  (error as { code?: string } | null)?.code === 'ENOENT';
 
 export interface Listing {
   files: FileEntry[];
@@ -40,9 +61,11 @@ export interface Listing {
 }
 
 /**
- * Every regular file below `root`. Symlinks and other special files are
- * skipped, as are `isIgnoredName` files and, at the top level only,
- * `skipTopLevel` names. `onListed` fires after each file is found. Throws if any folder or file can't be read.
+ * Every regular file below `root`, sorted by path. Symlinks and other
+ * special files are skipped, as are `isIgnoredName` files and, at the
+ * top level only, drive system folders and `skipTopLevel` names.
+ * `onListed` fires after each file is found. Throws if any folder or
+ * file can't be read; one deleted while listing is simply left out.
  */
 export async function listFiles(
   root: string,
@@ -53,17 +76,30 @@ export async function listFiles(
 ): Promise<Listing> {
   const listing: Listing = { files: [], dirs: [], partials: [] };
 
+  const skip = new Set([...SYSTEM_TOP_LEVEL_NAMES, ...skipTopLevel]);
   const walk = async (relDir: string): Promise<void> => {
-    const names = await fsp.readdir(path.join(root, relDir));
+    let names: string[];
+    try {
+      names = await fsp.readdir(path.join(root, relDir));
+    } catch (error) {
+      if (relDir !== '' && isNotFound(error)) return;
+      throw error;
+    }
     await Promise.all(
       names.map(async (name) => {
-        if (relDir === '' && skipTopLevel.includes(name)) return;
+        if (relDir === '' && skip.has(name)) return;
         const relPath = relDir ? path.join(relDir, name) : name;
         if (name.endsWith(PARTIAL_SUFFIX)) listing.partials.push(relPath);
         if (isIgnoredName(name)) return;
         // lstat, not the readdir file type: some card filesystems don't
         // report one, and symlinks must not be followed.
-        const stat = await fsp.lstat(path.join(root, relPath));
+        let stat;
+        try {
+          stat = await fsp.lstat(path.join(root, relPath));
+        } catch (error) {
+          if (isNotFound(error)) return;
+          throw error;
+        }
         if (stat.isDirectory()) {
           listing.dirs.push(relPath);
           await walk(relPath);
@@ -80,7 +116,30 @@ export async function listFiles(
   };
 
   await walk('');
+  // Paths in one listing are unique, so a strict order needs no tie case.
+  const byPath = (a: string, b: string) => (a < b ? -1 : 1);
+  listing.files.sort((a, b) => byPath(a.relPath, b.relPath));
+  listing.dirs.sort(byPath);
   return listing;
+}
+
+/**
+ * True when the folder's drive treats "a" and "A" as the same name (the
+ * macOS default, and exFAT/FAT cards). Checked with a short-lived probe
+ * file, since it depends on the drive, not on the Mac.
+ */
+export async function ignoresCase(dir: string): Promise<boolean> {
+  const name = `.hihat-case-probe-${process.pid}-${Date.now()}`;
+  const probe = path.join(dir, name);
+  await fsp.writeFile(probe, '');
+  try {
+    await fsp.lstat(path.join(dir, name.toUpperCase()));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await fsp.unlink(probe).catch(() => undefined);
+  }
 }
 
 /** Delete unfinished copies a killed run left behind. Only ever hihat's own temp files. */
@@ -95,22 +154,44 @@ export async function removeLeftoverPartials(
   );
 }
 
-export async function hasMarker(backupPath: string): Promise<boolean> {
+export interface BackupMarker {
+  /**
+   * The user chose to keep files that aren't in the library. hihat still
+   * keeps the rest in sync (it trusts the times it set), but asks again
+   * before removing anything.
+   */
+  keepExtraFiles: boolean;
+}
+
+/** The folder's marker, or null when hihat hasn't kept it in sync before. */
+export async function readMarker(
+  backupPath: string,
+): Promise<BackupMarker | null> {
+  let text: string;
   try {
-    await fsp.access(path.join(backupPath, MARKER_NAME));
-    return true;
+    text = await fsp.readFile(path.join(backupPath, MARKER_NAME), 'utf8');
   } catch {
-    return false;
+    return null;
+  }
+  try {
+    return { keepExtraFiles: JSON.parse(text).keepExtraFiles === true };
+  } catch {
+    // Unreadable marker: still hihat's folder, but ask before removing.
+    return { keepExtraFiles: true };
   }
 }
 
-export async function writeMarker(backupPath: string): Promise<void> {
+export async function writeMarker(
+  backupPath: string,
+  marker: BackupMarker,
+): Promise<void> {
   await fsp.writeFile(
     path.join(backupPath, MARKER_NAME),
     `${JSON.stringify(
       {
         note: 'This folder is a hihat library backup. Each backup makes it an exact copy of your music folder.',
         version: 1,
+        keepExtraFiles: marker.keepExtraFiles,
         updatedAt: new Date().toISOString(),
       },
       null,
@@ -151,7 +232,10 @@ const SAMPLE_BYTES = 64 * 1024;
  * smaller than that). Enough to tell apart two different songs that
  * happen to share a size and time, without reading either in full.
  */
-async function readSamples(file: string, size: number): Promise<Buffer[]> {
+async function readSamples(
+  file: string,
+  size: number,
+): Promise<Buffer[] | null> {
   const handle = await fsp.open(file, 'r');
   try {
     const offsets =
@@ -159,13 +243,15 @@ async function readSamples(file: string, size: number): Promise<Buffer[]> {
         ? [0]
         : [0, Math.floor(size / 2 - SAMPLE_BYTES / 2), size - SAMPLE_BYTES];
     const length = size <= SAMPLE_BYTES * 3 ? size : SAMPLE_BYTES;
-    return await Promise.all(
+    const samples = await Promise.all(
       offsets.map(async (position) => {
         const buffer = Buffer.alloc(length);
-        await handle.read(buffer, 0, length, position);
-        return buffer;
+        const { bytesRead } = await handle.read(buffer, 0, length, position);
+        return bytesRead === length ? buffer : null;
       }),
     );
+    // A short read means the file shrank since it was listed.
+    return samples.every(Boolean) ? (samples as Buffer[]) : null;
   } finally {
     await handle.close();
   }
@@ -183,14 +269,17 @@ export async function confirmMoves(
 ): Promise<BackupPlan> {
   const confirmed: BackupPlan['move'] = [];
   const rejected: BackupPlan['move'] = [];
-  // eslint-disable-next-line no-restricted-syntax
   for (const move of plan.move) {
-    // eslint-disable-next-line no-await-in-loop
     const [a, b] = await Promise.all([
       readSamples(path.join(libraryPath, move.to.relPath), move.to.size),
       readSamples(path.join(backupPath, move.from.relPath), move.from.size),
     ]);
-    (isDeepStrictEqual(a, b) ? confirmed : rejected).push(move);
+    const same =
+      a !== null &&
+      b !== null &&
+      a.length === b.length &&
+      a.every((sample, i) => sample.equals(b[i]));
+    (same ? confirmed : rejected).push(move);
   }
   return {
     ...plan,
@@ -290,76 +379,69 @@ export async function applyBackupPlan(
     return partial;
   };
 
+  // 0. Case-only renames, shallowest first, through a temporary name
+  // (renaming "a" to "A" directly is a no-op on some drives). Paths in
+  // the rest of the plan may still use the old case; the drive ignores
+  // case, so they resolve either way.
+  for (const { from, to } of plan.recase) {
+    checkpoint();
+    const temp = inBackup(`${from}${RECASE_SUFFIX}`);
+    await assertAbsent(temp);
+    await fsp.rename(inBackup(from), temp);
+    await fsp.rename(temp, inBackup(to));
+  }
+
   // 1. Moves: rename within the backup, no copying.
-  // eslint-disable-next-line no-restricted-syntax
   for (const { from: fromEntry, to: toEntry } of plan.move) {
     const from = fromEntry.relPath;
     const to = toEntry.relPath;
     checkpoint();
     const target = inBackup(resolveTarget(to));
-    // eslint-disable-next-line no-await-in-loop
     await assertAbsent(target);
-    // eslint-disable-next-line no-await-in-loop
     await fsp.mkdir(path.dirname(target), { recursive: true });
-    // eslint-disable-next-line no-await-in-loop
     await fsp.rename(inBackup(from), target);
     vacated.add(path.dirname(from));
     step(to);
   }
 
   // 2. New files.
-  // eslint-disable-next-line no-restricted-syntax
   for (const source of plan.copy) {
     checkpoint();
-    // eslint-disable-next-line no-await-in-loop
     await holdForTests?.();
     checkpoint();
     const target = inBackup(resolveTarget(source.relPath));
-    // eslint-disable-next-line no-await-in-loop
     const partial = await copyIn(source, target);
-    // eslint-disable-next-line no-await-in-loop
     await assertAbsent(target);
-    // eslint-disable-next-line no-await-in-loop
     await fsp.rename(partial, target);
     step(source.relPath);
   }
 
   // 3. Changed files: the new version is complete before the old one
   // moves to the trash, so the backup always has one whole copy.
-  // eslint-disable-next-line no-restricted-syntax
   for (const { source, backupRelPath } of plan.update) {
     checkpoint();
-    // eslint-disable-next-line no-await-in-loop
     await holdForTests?.();
     checkpoint();
     const target = inBackup(backupRelPath);
-    // eslint-disable-next-line no-await-in-loop
     const partial = await copyIn(source, target);
-    // eslint-disable-next-line no-await-in-loop
     await toTrash(backupRelPath);
-    // eslint-disable-next-line no-await-in-loop
     await assertAbsent(target);
-    // eslint-disable-next-line no-await-in-loop
     await fsp.rename(partial, target);
     step(source.relPath);
   }
 
   // 4. Same file, only the time is off (adopting an older backup).
-  // eslint-disable-next-line no-restricted-syntax
   for (const { source, backupRelPath } of plan.touch) {
     checkpoint();
     const time = new Date(source.mtimeMs);
-    // eslint-disable-next-line no-await-in-loop
     await fsp.utimes(inBackup(backupRelPath), time, time);
     step(source.relPath);
   }
 
   // 5. Removals, last.
   if (applyRemovals) {
-    // eslint-disable-next-line no-restricted-syntax
     for (const entry of plan.remove) {
       checkpoint();
-      // eslint-disable-next-line no-await-in-loop
       await toTrash(entry.relPath);
       step(entry.relPath);
     }
@@ -378,13 +460,10 @@ export async function applyBackupPlan(
   const deepestFirst = [...candidates].sort(
     (a, b) => b.split(path.sep).length - a.split(path.sep).length,
   );
-  // eslint-disable-next-line no-restricted-syntax
   for (const rel of deepestFirst) {
     const abs = inBackup(rel);
-    // eslint-disable-next-line no-await-in-loop
     const empty = await isEffectivelyEmpty(abs).catch(() => false);
     if (empty) {
-      // eslint-disable-next-line no-await-in-loop
       await fsp.rm(abs, { recursive: true });
     }
   }
@@ -392,10 +471,8 @@ export async function applyBackupPlan(
   // Empty the previous runs' trash; this run's stays until the next one.
   const trashDir = path.join(backupPath, TRASH_DIR);
   const runs = await fsp.readdir(trashDir).catch(() => [] as string[]);
-  // eslint-disable-next-line no-restricted-syntax
   for (const run of runs) {
     if (run !== runId) {
-      // eslint-disable-next-line no-await-in-loop
       await fsp.rm(path.join(trashDir, run), { recursive: true, force: true });
     }
   }

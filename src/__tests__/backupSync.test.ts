@@ -9,10 +9,13 @@ import { computeBackupPlan } from '../main/library/backupPlan';
 import {
   applyBackupPlan,
   confirmMoves,
+  ignoresCase,
   listFiles,
   MARKER_NAME,
+  readMarker,
   removeLeftoverPartials,
   TRASH_DIR,
+  writeMarker,
 } from '../main/library/backupSync';
 
 let root: string;
@@ -34,7 +37,10 @@ async function sync(adopt = false, applyRemovals = true) {
     listFiles(bak, { skipTopLevel: [MARKER_NAME, TRASH_DIR] }),
   ]);
   const plan = await confirmMoves(
-    computeBackupPlan(l.files, b.files, { adopt }),
+    computeBackupPlan(l.files, b.files, {
+      adopt,
+      foldCase: await ignoresCase(bak),
+    }),
     lib,
     bak,
   );
@@ -273,4 +279,91 @@ it('finds and removes unfinished copies left by a killed run', async () => {
   ]);
   await removeLeftoverPartials(bak, listing.partials);
   expect(fs.readdirSync(path.join(bak, 'A'))).toEqual(['keep.mp3']);
+});
+
+it('applies case-only renames of folders and files in place', async () => {
+  if (!(await ignoresCase(bak))) return; // needs a drive that ignores case
+  write(lib, 'the beatles/abbey road/come together.mp3', 'ct');
+  write(lib, 'the beatles/abbey road/something.mp3', 'sm');
+  await sync();
+  const { ino } = fs.statSync(
+    path.join(bak, 'the beatles/abbey road/come together.mp3'),
+  );
+  fs.renameSync(path.join(lib, 'the beatles'), path.join(lib, 'The Beatles'));
+  fs.renameSync(
+    path.join(lib, 'The Beatles/abbey road/come together.mp3'),
+    path.join(lib, 'The Beatles/abbey road/Come Together.mp3'),
+  );
+  // Also changed, so it's updated at its new spelling.
+  write(lib, 'The Beatles/abbey road/something.mp3', 'something new');
+
+  const plan = await sync();
+  expect(plan.move).toEqual([]);
+  expect(fs.readdirSync(bak)).toEqual(['.hihat-trash', 'The Beatles']);
+  expect(await tree(bak)).toEqual(await tree(lib));
+  expect(
+    fs.statSync(path.join(bak, 'The Beatles/abbey road/Come Together.mp3')).ino,
+  ).toBe(ino);
+  expect(read(bak, 'The Beatles/abbey road/something.mp3')).toBe(
+    'something new',
+  );
+  // The next run has nothing left to do.
+  const again = await sync();
+  expect(again.recase).toEqual([]);
+  expect(again.update).toEqual([]);
+});
+
+it('leaves no case probe behind', async () => {
+  await ignoresCase(bak);
+  expect(fs.readdirSync(bak)).toEqual([]);
+});
+
+it('skips drive system folders at the top level, even unreadable ones', async () => {
+  write(bak, '.Trashes/501/old.mp3', 'x');
+  write(bak, '.fseventsd/0001', 'x');
+  write(bak, 'Music/song.mp3', 's');
+  fs.chmodSync(path.join(bak, '.Trashes'), 0o000);
+  try {
+    const { files } = await listFiles(bak);
+    expect(files.map((e) => e.relPath)).toEqual([
+      path.join('Music', 'song.mp3'),
+    ]);
+  } finally {
+    fs.chmodSync(path.join(bak, '.Trashes'), 0o755);
+  }
+});
+
+it('lists files in a stable, sorted order', async () => {
+  ['c.mp3', 'a/z.mp3', 'b.mp3', 'a/b.mp3'].forEach((rel) =>
+    write(lib, rel, rel),
+  );
+  const { files } = await listFiles(lib);
+  expect(files.map((e) => e.relPath)).toEqual(
+    ['a/b.mp3', 'a/z.mp3', 'b.mp3', 'c.mp3'].map((p) =>
+      p.split('/').join(path.sep),
+    ),
+  );
+});
+
+describe('marker', () => {
+  it('is absent on a folder hihat has not synced', async () => {
+    expect(await readMarker(bak)).toBeNull();
+  });
+
+  it('remembers keeping extra files', async () => {
+    await writeMarker(bak, { keepExtraFiles: true });
+    expect(await readMarker(bak)).toEqual({ keepExtraFiles: true });
+    await writeMarker(bak, { keepExtraFiles: false });
+    expect(await readMarker(bak)).toEqual({ keepExtraFiles: false });
+  });
+
+  it('reads a marker from before the setting existed as an exact copy', async () => {
+    write(bak, MARKER_NAME, JSON.stringify({ version: 1 }));
+    expect(await readMarker(bak)).toEqual({ keepExtraFiles: false });
+  });
+
+  it('asks before removing when the marker is unreadable', async () => {
+    write(bak, MARKER_NAME, 'not json');
+    expect(await readMarker(bak)).toEqual({ keepExtraFiles: true });
+  });
 });

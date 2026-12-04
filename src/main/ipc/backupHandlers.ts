@@ -18,7 +18,9 @@
  *      - the music folder must be readable and not look disconnected
  *        (far fewer songs on disk than the library expects)
  *      - a folder without hihat's marker file is never cleaned up
- *        without asking, since it may hold someone's other files
+ *        without asking, since it may hold someone's other files. If
+ *        the user keeps them, the marker records that, so later runs
+ *        still trust file times but ask again before removing anything
  *      - an unusually large number of removals asks first
  *   3. Apply the plan (`backupSync.ts`). Moves are renames, removed and
  *      replaced files go to `.hihat-trash` in the backup rather than
@@ -43,30 +45,20 @@ import { computeBackupPlan } from '../library/backupPlan';
 import {
   applyBackupPlan,
   confirmMoves,
-  hasMarker,
-  removeLeftoverPartials,
+  ignoresCase,
   listFiles,
   MARKER_NAME,
   planStepCount,
+  readMarker,
+  removeLeftoverPartials,
   TRASH_DIR,
   writeMarker,
 } from '../library/backupSync';
+import { SUPPORTED_EXTENSIONS } from '../library/scanner';
 import type { BackupSummary } from '../../types/ipc';
 
 const PLANNING_EMIT_EVERY_N_FILES = 250;
 const TRANSFER_EMIT_INTERVAL_MS = 250;
-
-/** Audio extensions, to compare what's on disk with the library's songs. */
-const AUDIO_EXTENSIONS = new Set([
-  '.mp3',
-  '.m4a',
-  '.m4p',
-  '.flac',
-  '.wav',
-  '.ogg',
-  '.aac',
-  '.aiff',
-]);
 
 /** Below this share of the library's songs on disk, assume a missing drive. */
 const MIN_SONGS_ON_DISK_RATIO = 0.5;
@@ -183,11 +175,15 @@ const runBackup = async (
 
   // Phase 2: safety checks.
   const songsOnDisk = library.files.filter((f) =>
-    AUDIO_EXTENSIONS.has(path.extname(f.relPath).toLowerCase()),
+    SUPPORTED_EXTENSIONS.includes(path.extname(f.relPath).toLowerCase()),
   ).length;
+  // Normalized both sides, so a trailing slash or a different Unicode
+  // spelling in the setting can't make the count 0 and skip this check.
+  const comparable = (p: string) => path.resolve(p).normalize('NFC');
+  const libraryRoot = comparable(settingsLibraryPath);
   const songsInLibrary = db
     .getAllTracks()
-    .filter((t) => isInside(t.filePath, settingsLibraryPath)).length;
+    .filter((t) => isInside(comparable(t.filePath), libraryRoot)).length;
   if (
     (library.files.length === 0 && backup.files.length > 0) ||
     songsOnDisk < songsInLibrary * MIN_SONGS_ON_DISK_RATIO
@@ -197,19 +193,26 @@ const runBackup = async (
     );
   }
 
-  const marked = await hasMarker(backupPath);
+  const marker = await readMarker(backupPath);
   const plan = await confirmMoves(
-    computeBackupPlan(library.files, backup.files, { adopt: !marked }),
+    computeBackupPlan(library.files, backup.files, {
+      adopt: !marker,
+      foldCase: await ignoresCase(backupPath),
+    }),
     libraryPath,
     backupPath,
   );
   const removals = plan.remove.length;
   let applyRemovals = true;
-  let makeMarker = true;
+  let keepExtraFiles = marker?.keepExtraFiles ?? false;
 
-  if (!marked && backup.files.length > 0 && removals > 0) {
-    // A folder hihat hasn't kept in sync before: it may hold files that
-    // were never part of the library. Never clean it up unasked.
+  if (
+    removals > 0 &&
+    ((!marker && backup.files.length > 0) || marker?.keepExtraFiles)
+  ) {
+    // A folder hihat hasn't kept in sync before, or one where the user
+    // kept extra files: it may hold files that were never part of the
+    // library. Never clean it up unasked.
     const choice = await ask(
       event,
       `This folder has ${plural(removals, 'file')} that aren't in your music folder.`,
@@ -217,13 +220,10 @@ const runBackup = async (
       ['Cancel', 'Keep Extra Files', 'Make Exact Copy'],
     );
     if (choice === 0) throw new BackupCancelledError();
-    if (choice === 1) {
-      applyRemovals = false;
-      // Without the marker, the next backup asks again.
-      makeMarker = false;
-    }
+    applyRemovals = choice === 2;
+    keepExtraFiles = choice === 1;
   } else if (
-    marked &&
+    marker &&
     (removals >= LARGE_REMOVAL_COUNT ||
       (removals >= LARGE_REMOVAL_MIN &&
         removals > backup.files.length * LARGE_REMOVAL_RATIO))
@@ -274,7 +274,7 @@ const runBackup = async (
     },
   });
 
-  if (makeMarker) await writeMarker(backupPath);
+  await writeMarker(backupPath, { keepExtraFiles });
 
   return {
     copied: plan.copy.length,

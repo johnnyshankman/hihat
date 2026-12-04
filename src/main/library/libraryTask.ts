@@ -17,7 +17,7 @@
  *     renderer (including one reloaded mid-task, with an empty cache)
  *     sees the library change once, when the task completes.
  *   - A cooperative stop flag lets a graceful quit end the task at its
- *     next checkpoint, and a registered child process, if any, is killed.
+ *     next checkpoint.
  *
  * Every transition is pushed to the renderer as `library:taskStarted` /
  * `library:taskEnded`, so the UI follows the main process rather than
@@ -27,7 +27,6 @@
 import fs from 'fs';
 import path from 'path';
 import type { BrowserWindow } from 'electron';
-import type { ChildProcess } from 'child_process';
 import writeFileAtomic from '../db/atomicWrite';
 import { getDatabaseDir } from '../db';
 import { sendIpcEvent } from '../ipc/register';
@@ -60,7 +59,6 @@ let mainWindow: BrowserWindow | null = null;
 let active: ActiveLibraryTask | null = null;
 let interrupted: InterruptedLibraryTask | null = null;
 let stopRequested = false;
-let childProcess: ChildProcess | null = null;
 let settle: (() => void) | null = null;
 let settled: Promise<void> = Promise.resolve();
 let tracksSnapshot: Track[] | null = null;
@@ -193,7 +191,6 @@ function endTask(result: Omit<LibraryTaskEnded, 'kind'>): void {
   const { kind } = active;
   if (result.outcome !== 'stopped') removeMarker();
   active = null;
-  childProcess = null;
   tracksSnapshot = null;
   sendLibraryEvent('library:taskEnded', { kind, ...result });
   settle?.();
@@ -246,11 +243,6 @@ export function isStopRequested(): boolean {
   return stopRequested;
 }
 
-/** Register the active task's child process so a stop can kill it. */
-export function setTaskChildProcess(child: ChildProcess | null): void {
-  childProcess = child;
-}
-
 /**
  * Ask the active task to stop and wait up to `timeoutMs` for it to reach
  * a checkpoint. Resolves either way; callers persist and exit after.
@@ -258,9 +250,6 @@ export function setTaskChildProcess(child: ChildProcess | null): void {
 export async function stopActiveTask(timeoutMs: number): Promise<void> {
   if (!active) return;
   stopRequested = true;
-  if (childProcess && !childProcess.killed) {
-    childProcess.kill('SIGTERM');
-  }
   await Promise.race([
     settled,
     new Promise<void>((resolve) => {

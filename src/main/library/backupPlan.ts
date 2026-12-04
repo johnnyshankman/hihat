@@ -9,7 +9,15 @@
  * Mac and "Beyoncé" on an exFAT card can be the same file spelled with
  * different bytes. Comparing raw names would delete and recopy every
  * accented file on every run.
+ *
+ * On a backup drive that ignores case (the macOS default, and exFAT
+ * cards), names are also compared case-insensitively. Otherwise renaming
+ * "the beatles" to "The Beatles" would look like a move onto a path the
+ * drive says is already taken. Such case-only renames are applied to the
+ * backup as renames of their own (`recase`).
  */
+
+import path from 'path';
 
 export interface FileEntry {
   /** Path relative to the root, exactly as the filesystem spells it. */
@@ -26,10 +34,20 @@ export interface BackupMove {
   to: FileEntry;
 }
 
+/** A file or folder in the backup whose name differs only in case. */
+export interface BackupRecase {
+  /** Current backup path; any parent folders already recased. */
+  from: string;
+  /** Same path with the library's capitalization of its last part. */
+  to: string;
+}
+
 export interface BackupPlan {
+  /** Case-only renames, shallowest first. Applied before anything else. */
+  recase: BackupRecase[];
   /** In the library, not in the backup. Library spelling. */
   copy: FileEntry[];
-  /** In both, but the library file changed. Library spelling. */
+  /** In both, but the library file changed. Backup spelling after `recase`. */
   update: { source: FileEntry; backupRelPath: string }[];
   /**
    * Disappeared from one path and appeared at another: rename instead of
@@ -57,12 +75,43 @@ export function isIgnoredName(name: string): boolean {
   return (
     name === '.DS_Store' ||
     name.startsWith('._') ||
+    name.startsWith('.hihat-case-probe-') ||
     name.endsWith('.hihat-partial')
   );
 }
 
-export const normalizeKey = (relPath: string): string =>
-  relPath.normalize('NFC');
+export const normalizeKey = (relPath: string, foldCase = false): string => {
+  const nfc = relPath.normalize('NFC');
+  return foldCase ? nfc.toLowerCase() : nfc;
+};
+
+/**
+ * The backup path `backupRelPath` will have once its case matches the
+ * library's `libraryRelPath` (the two are equal ignoring case and Unicode
+ * form). Records each part that needs renaming in `recase`. A part that
+ * differs only in Unicode form keeps the backup's spelling.
+ */
+function respell(
+  backupRelPath: string,
+  libraryRelPath: string,
+  recase: Map<string, string>,
+): string {
+  const backupParts = backupRelPath.split(path.sep);
+  const libraryParts = libraryRelPath.split(path.sep);
+  const done: string[] = [];
+  backupParts.forEach((part, i) => {
+    const wanted =
+      part.normalize('NFC') === libraryParts[i].normalize('NFC')
+        ? part
+        : libraryParts[i];
+    if (wanted !== part) {
+      const from = path.join(...done, part);
+      if (!recase.has(from)) recase.set(from, path.join(...done, wanted));
+    }
+    done.push(wanted);
+  });
+  return path.join(...done);
+}
 
 /**
  * True when two modification times describe the same file. FAT32 stores
@@ -84,18 +133,35 @@ const moveKey = (entry: FileEntry) =>
  * @param adopt - The backup wasn't made by this planner (no marker), so
  *   modification times can't be trusted: same path and size counts as
  *   the same file, and only its time is corrected.
+ * @param foldCase - The backup drive ignores case, so names that differ
+ *   only in case are the same file. Throws if two library files would
+ *   collide that way, since the drive can't hold both.
  */
 export function computeBackupPlan(
   source: FileEntry[],
   backup: FileEntry[],
-  { adopt }: { adopt: boolean },
+  { adopt, foldCase = false }: { adopt: boolean; foldCase?: boolean },
 ): BackupPlan {
+  const keyOf = (entry: FileEntry) => normalizeKey(entry.relPath, foldCase);
   const backupByKey = new Map<string, FileEntry>();
-  backup.forEach((entry) =>
-    backupByKey.set(normalizeKey(entry.relPath), entry),
-  );
+  backup.forEach((entry) => backupByKey.set(keyOf(entry), entry));
 
+  if (foldCase) {
+    const sourceByKey = new Map<string, FileEntry>();
+    source.forEach((entry) => {
+      const clash = sourceByKey.get(keyOf(entry));
+      if (clash) {
+        throw new Error(
+          `"${clash.relPath}" and "${entry.relPath}" in your music folder differ only in capitalization, and the backup drive treats them as the same name. Rename one and try again.`,
+        );
+      }
+      sourceByKey.set(keyOf(entry), entry);
+    });
+  }
+
+  const recase = new Map<string, string>();
   const plan: BackupPlan = {
+    recase: [],
     copy: [],
     update: [],
     move: [],
@@ -106,25 +172,33 @@ export function computeBackupPlan(
   const seen = new Set<string>();
 
   source.forEach((entry) => {
-    const key = normalizeKey(entry.relPath);
+    const key = keyOf(entry);
     seen.add(key);
     const existing = backupByKey.get(key);
     if (!existing) {
       plan.copy.push(entry);
-    } else if (existing.size !== entry.size) {
-      plan.update.push({ source: entry, backupRelPath: existing.relPath });
+      return;
+    }
+    const backupRelPath = foldCase
+      ? respell(existing.relPath, entry.relPath, recase)
+      : existing.relPath;
+    if (existing.size !== entry.size) {
+      plan.update.push({ source: entry, backupRelPath });
     } else if (sameMtime(existing.mtimeMs, entry.mtimeMs)) {
       plan.unchanged += 1;
     } else if (adopt) {
-      plan.touch.push({ source: entry, backupRelPath: existing.relPath });
+      plan.touch.push({ source: entry, backupRelPath });
     } else {
-      plan.update.push({ source: entry, backupRelPath: existing.relPath });
+      plan.update.push({ source: entry, backupRelPath });
     }
   });
+  plan.recase = [...recase]
+    .map(([from, to]) => ({ from, to }))
+    .sort(
+      (a, b) => a.from.split(path.sep).length - b.from.split(path.sep).length,
+    );
 
-  const orphans = backup.filter(
-    (entry) => !seen.has(normalizeKey(entry.relPath)),
-  );
+  const orphans = backup.filter((entry) => !seen.has(keyOf(entry)));
 
   // Moves: an orphan and a new file with the same size and modification
   // time, where that pair is the only one with those values on both
