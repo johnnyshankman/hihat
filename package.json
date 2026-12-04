@@ -179,6 +179,11 @@
     "webpack-dev-server": "^5.2.4",
     "webpack-merge": "^5.9.0"
   },
+  "overrides": {
+    "node-taglib-sharp": {
+      "uuid": "^11.1.1"
+    }
+  },
   "build": {
     "productName": "hihat",
     "appId": "com.whitelights.hihat",
