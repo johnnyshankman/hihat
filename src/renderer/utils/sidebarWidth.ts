@@ -7,6 +7,8 @@
  * own ResizeObserver reacts (exactly as it does for a window resize).
  */
 
+import { MAIN_WINDOW_MIN_WIDTH } from '../../types/windowLimits';
+
 /** Width used on first launch, and restored by double-clicking the handle. */
 export const SIDEBAR_DEFAULT_WIDTH = 200;
 
@@ -17,10 +19,12 @@ export const SIDEBAR_MIN_WIDTH = 160;
 export const SIDEBAR_MAX_WIDTH = 360;
 
 /**
- * The track table always keeps at least this much width. At the smallest
- * supported window (640px) this caps the sidebar at its default width.
+ * The track table always keeps at least this much width: whatever the
+ * smallest window leaves next to a default-width sidebar (640 - 200), so
+ * at that size the sidebar can shrink but not grow past its default.
  */
-export const MAIN_CONTENT_MIN_WIDTH = 440;
+export const MAIN_CONTENT_MIN_WIDTH =
+  MAIN_WINDOW_MIN_WIDTH - SIDEBAR_DEFAULT_WIDTH;
 
 /** Step for keyboard resizing (arrow keys on the focused handle). */
 export const SIDEBAR_KEYBOARD_STEP = 10;

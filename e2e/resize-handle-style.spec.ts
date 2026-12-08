@@ -15,6 +15,9 @@ const lineFade = (handle: Locator) =>
     return `${s.transitionDuration} ${s.transitionTimingFunction}`;
   });
 
+const lineLeft = (handle: Locator) =>
+  handle.evaluate((el) => getComputedStyle(el, '::after').left);
+
 /** Hover hold before the line appears. */
 const lineDelay = (handle: Locator) =>
   handle.evaluate((el) => getComputedStyle(el, '::after').transitionDelay);
@@ -32,6 +35,10 @@ test.describe('Resize handle style', () => {
     await expect.poll(() => lineOpacity(columnHandle)).toBe('0');
     await expect.poll(() => lineOpacity(sidebarHandle)).toBe('0');
     expect(await lineColor(columnHandle)).toBe(await lineColor(sidebarHandle));
+    // The column line sits over its divider; the sidebar's is centered
+    // in its 8px handle.
+    expect(await lineLeft(columnHandle)).toBe('-1px');
+    expect(await lineLeft(sidebarHandle)).toBe('3px');
     // Same quick fade on both (--resize-line-fade, ease-out).
     const fade = await lineFade(columnHandle);
     expect(fade).toMatch(/^0\.075s cubic-bezier/);
@@ -62,7 +69,7 @@ test.describe('Resize handle style', () => {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 80, y + 120, { steps: 10 });
-    await expect(columnHandle).toHaveClass(/vt-resizing/);
+    await expect(columnHandle).toHaveAttribute('data-resizing', '');
     await expect.poll(() => lineOpacity(columnHandle)).toBe('1');
     await TestHelpers.takeScreenshot(page, 'column-resize-dragging');
     await page.mouse.up();

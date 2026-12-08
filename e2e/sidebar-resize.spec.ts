@@ -18,10 +18,13 @@ const LONG_PLAYLIST_NAME =
 const handle = (page: Page) =>
   page.locator('[data-testid="sidebar-resize-handle"]');
 
+/** Outer width of the sidebar's drawer panel, including its border. */
 const sidebarWidth = (page: Page) =>
   page
     .locator('[data-testid="sidebar"]')
-    .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    .evaluate((el) =>
+      Math.round(el.closest('.MuiDrawer-paper')!.getBoundingClientRect().width),
+    );
 
 /** Left edge and width of the track table, which sits right of the sidebar. */
 const tableBox = (page: Page) =>

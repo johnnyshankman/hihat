@@ -11,9 +11,54 @@
   --ease-standard: ease;
 
   /* Resize-handle line (sidebar edge, table column edges). Short hover
-     hold so passing an edge doesn't flash, then a quick fade. */
+     hold so passing an edge doesn't flash, then a quick fade. The color,
+     --resize-line-color, comes from the MUI theme (MainLayout). */
   --resize-line-delay: 50ms;
   --resize-line-fade: 75ms;
+  --resize-line-width: 2px;
+  --resize-handle-width: 8px;
+}
+
+/*
+ * Drag-to-resize handle, shared by the sidebar edge and the table column
+ * edges. The element positions itself (absolute) and sets
+ * data-resizing while a drag is in progress. A thin line fades in after
+ * a short hover and shows at once while dragging or keyboard-focused.
+ */
+.hihat-resize-handle {
+  width: var(--resize-handle-width);
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+}
+
+.hihat-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Centered unless the handle sets --resize-line-left. */
+  left: var(
+    --resize-line-left,
+    calc((var(--resize-handle-width) - var(--resize-line-width)) / 2)
+  );
+  width: var(--resize-line-width);
+  background-color: var(--resize-line-color);
+  opacity: 0;
+  transition: opacity var(--resize-line-fade) var(--ease-out);
+  pointer-events: none;
+}
+
+.hihat-resize-handle:hover::after {
+  opacity: 1;
+  transition-delay: var(--resize-line-delay);
+}
+
+.hihat-resize-handle[data-resizing]::after,
+.hihat-resize-handle:focus-visible::after {
+  opacity: 1;
+  transition-delay: 0ms;
 }
 
 @keyframes hihat-fade-in {

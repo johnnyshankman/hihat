@@ -21,7 +21,6 @@ import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
 import ListItemText from '@mui/material/ListItemText';
 import { type TableData } from '../utils/tableConfig';
-import { resizeLineColor } from '../styles/resizeHandle';
 import '../styles/virtualTable.css';
 
 const STATIC_ROW_HEIGHT = 22;
@@ -210,10 +209,6 @@ export default function VirtualTable({
     root.style.setProperty('--vt-bg-default', theme.palette.background.default);
     root.style.setProperty('--vt-bg-paper', theme.palette.background.paper);
     root.style.setProperty('--vt-divider', theme.palette.divider);
-    root.style.setProperty(
-      '--vt-resize-line',
-      resizeLineColor(theme.palette.mode),
-    );
     root.style.setProperty('--vt-text-primary', theme.palette.text.primary);
     root.style.setProperty('--vt-text-secondary', theme.palette.text.secondary);
 
@@ -425,9 +420,10 @@ export default function VirtualTable({
                         </span>
                         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
                         <div
-                          className={`vt-th-resize-handle${
-                            header.column.getIsResizing() ? ' vt-resizing' : ''
-                          }`}
+                          className="hihat-resize-handle vt-th-resize-handle"
+                          data-resizing={
+                            header.column.getIsResizing() ? '' : undefined
+                          }
                           draggable={false}
                           onDoubleClick={() => header.column.resetSize()}
                           onDragStart={(e) => e.preventDefault()}

@@ -1,4 +1,10 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Box } from '@mui/material';
 import { useSettings, useUpdateSettings } from '../queries';
 import { useUIStore } from '../stores';
@@ -11,18 +17,24 @@ import {
   clampSidebarWidth,
   sidebarMaxWidth,
 } from '../utils/sidebarWidth';
-import {
-  RESIZE_LINE_DELAY,
-  RESIZE_LINE_TRANSITION,
-  RESIZE_LINE_WIDTH,
-  resizeLineColor,
-} from '../styles/resizeHandle';
+import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
 
-const HANDLE_WIDTH = 8;
 const KEYBOARD_PERSIST_DELAY_MS = 400;
 
 function applyWidth(width: number) {
   document.documentElement.style.setProperty(SIDEBAR_WIDTH_VAR, `${width}px`);
+}
+
+/** Keep the resize cursor and block text selection for the whole drag. */
+function setDragBodyStyles(active: boolean) {
+  const { style } = document.body;
+  if (active) {
+    style.cursor = 'col-resize';
+    style.userSelect = 'none';
+  } else {
+    style.removeProperty('cursor');
+    style.removeProperty('user-select');
+  }
 }
 
 /**
@@ -38,54 +50,73 @@ function applyWidth(width: number) {
  * The saved value is the user's preference; the width shown is that value
  * clamped to the current window, so a narrow window shrinks the sidebar
  * and widening it again brings the preferred width back.
+ *
+ * The line's look comes from the shared .hihat-resize-handle class
+ * (App.css), which the table's column handles use too.
  */
 export default function SidebarResizeHandle() {
   const storedWidth = useSettings().data?.sidebarWidth ?? null;
-  const updateSettings = useUpdateSettings();
+  // `mutate` is stable across renders, unlike the mutation result object.
+  const { mutate: updateSettings } = useUpdateSettings();
   const sidebarOpen = useUIStore((state) => state.sidebarOpen);
 
-  // Width chosen this session. Takes precedence over the cached setting so
-  // the drop frame never shows the old width while the save is in flight.
-  const [chosenWidth, setChosenWidth] = useState<number | null>(null);
+  // A width chosen this session, waiting for its save to reach the
+  // settings cache. It applies only while the setting still holds the
+  // value it was chosen against: the drop frame never shows the old
+  // width, and any later change to the setting (the save landing, a
+  // database reset) takes over again on its own.
+  const [pending, setPending] = useState<{
+    width: number;
+    against: number | null;
+  } | null>(null);
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
   const [dragging, setDragging] = useState(false);
 
-  const preferredWidth = chosenWidth ?? storedWidth ?? SIDEBAR_DEFAULT_WIDTH;
+  const preferredWidth =
+    pending && pending.against === storedWidth
+      ? pending.width
+      : (storedWidth ?? SIDEBAR_DEFAULT_WIDTH);
   const width = clampSidebarWidth(preferredWidth, windowWidth);
   const maxWidth = sidebarMaxWidth(windowWidth);
 
   const dragRef = useRef<{
     startX: number;
     startWidth: number;
+    against: number | null;
     latest: number;
   } | null>(null);
   const frameRef = useRef<number | null>(null);
   const keyboardPersistRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useLayoutEffect(() => {
-    applyWidth(width);
+    // Mid-drag the CSS variable is the source of truth; a window resize
+    // re-rendering here must not snap the sidebar back.
+    if (!dragRef.current) applyWidth(width);
   }, [width]);
 
-  useEffect(() => {
-    const handleResize = () => setWindowWidth(window.innerWidth);
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      if (keyboardPersistRef.current) clearTimeout(keyboardPersistRef.current);
-      document.documentElement.style.removeProperty(SIDEBAR_WIDTH_VAR);
-      document.body.style.removeProperty('cursor');
-      document.body.style.removeProperty('user-select');
-    };
+  const cancelKeyboardPersist = useCallback(() => {
+    if (keyboardPersistRef.current) {
+      clearTimeout(keyboardPersistRef.current);
+      keyboardPersistRef.current = null;
+    }
   }, []);
 
-  const commit = (next: number) => {
-    if (next === width) return;
-    setChosenWidth(next);
-    updateSettings.mutate({ sidebarWidth: next });
-  };
+  /**
+   * Show and save a chosen width (null restores the default). `against`
+   * is the saved value the choice was made over.
+   */
+  const choose = useCallback(
+    (next: number | null, against: number | null) => {
+      // Any pending keyboard save is older than this choice.
+      cancelKeyboardPersist();
+      setPending({ width: next ?? SIDEBAR_DEFAULT_WIDTH, against });
+      updateSettings({ sidebarWidth: next });
+    },
+    [cancelKeyboardPersist, updateSettings],
+  );
 
-  const endDrag = () => {
+  /** End a drag and save where it landed. Reads only refs. */
+  const finishDrag = useCallback(() => {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
@@ -93,21 +124,42 @@ export default function SidebarResizeHandle() {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
     }
-    document.body.style.removeProperty('cursor');
-    document.body.style.removeProperty('user-select');
+    setDragBodyStyles(false);
     // A cancelled frame may have left an intermediate width on screen.
     applyWidth(drag.latest);
     setDragging(false);
-    commit(drag.latest);
-  };
+    if (drag.latest !== drag.startWidth) choose(drag.latest, drag.against);
+  }, [choose]);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      cancelKeyboardPersist();
+      document.documentElement.style.removeProperty(SIDEBAR_WIDTH_VAR);
+      setDragBodyStyles(false);
+    };
+  }, [cancelKeyboardPersist]);
+
+  // Closing the sidebar mid-drag (keyboard shortcut) unmounts the handle
+  // before pointerup ever reaches it, so finish the drag here.
+  useEffect(() => {
+    if (!sidebarOpen) finishDrag();
+  }, [sidebarOpen, finishDrag]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { startX: e.clientX, startWidth: width, latest: width };
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
+    dragRef.current = {
+      startX: e.clientX,
+      startWidth: width,
+      against: storedWidth,
+      latest: width,
+    };
+    setDragBodyStyles(true);
     setDragging(true);
   };
 
@@ -126,12 +178,6 @@ export default function SidebarResizeHandle() {
     }
   };
 
-  const handleDoubleClick = () => {
-    if (keyboardPersistRef.current) clearTimeout(keyboardPersistRef.current);
-    setChosenWidth(SIDEBAR_DEFAULT_WIDTH);
-    updateSettings.mutate({ sidebarWidth: null });
-  };
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     let next: number;
     if (e.key === 'ArrowLeft') next = width - SIDEBAR_KEYBOARD_STEP;
@@ -142,12 +188,12 @@ export default function SidebarResizeHandle() {
     e.preventDefault();
     next = clampSidebarWidth(next, windowWidth);
     if (next === width) return;
-    setChosenWidth(next);
+    setPending({ width: next, against: storedWidth });
     // Held arrow keys repeat quickly; save once they settle.
-    if (keyboardPersistRef.current) clearTimeout(keyboardPersistRef.current);
+    cancelKeyboardPersist();
     keyboardPersistRef.current = setTimeout(() => {
       keyboardPersistRef.current = null;
-      updateSettings.mutate({ sidebarWidth: next });
+      updateSettings({ sidebarWidth: next });
     }, KEYBOARD_PERSIST_DELAY_MS);
   };
 
@@ -160,45 +206,25 @@ export default function SidebarResizeHandle() {
       aria-valuemax={maxWidth}
       aria-valuemin={SIDEBAR_MIN_WIDTH}
       aria-valuenow={width}
-      data-dragging={dragging ? 'true' : undefined}
+      className="hihat-resize-handle"
+      data-resizing={dragging ? '' : undefined}
       data-testid="sidebar-resize-handle"
-      onDoubleClick={handleDoubleClick}
+      onDoubleClick={() => choose(null, storedWidth)}
       onKeyDown={handleKeyDown}
-      onLostPointerCapture={endDrag}
-      onPointerCancel={endDrag}
+      onLostPointerCapture={finishDrag}
+      onPointerCancel={finishDrag}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={endDrag}
+      onPointerUp={finishDrag}
       role="separator"
       sx={{
         position: 'absolute',
         top: 0,
-        // Stop above the fixed 100px player bar, like the sidebar itself.
-        height: 'calc(100vh - 100px)',
-        left: `calc(${SIDEBAR_WIDTH_CSS} - ${HANDLE_WIDTH / 2}px)`,
-        width: `${HANDLE_WIDTH}px`,
+        // Stop above the player bar, like the sidebar itself.
+        height: ABOVE_PLAYER_HEIGHT,
+        left: `calc(${SIDEBAR_WIDTH_CSS} - var(--resize-handle-width) / 2)`,
         zIndex: (t) => t.zIndex.drawer + 1,
-        cursor: 'col-resize',
-        touchAction: 'none',
-        outline: 'none',
         WebkitAppRegion: 'no-drag',
-        '&::after': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          bottom: 0,
-          left: `${(HANDLE_WIDTH - RESIZE_LINE_WIDTH) / 2}px`,
-          width: `${RESIZE_LINE_WIDTH}px`,
-          backgroundColor: (t) => resizeLineColor(t.palette.mode),
-          opacity: 0,
-          transition: RESIZE_LINE_TRANSITION,
-        },
-        // Delay the hover reveal so passing the edge doesn't flash a line.
-        '&:hover::after': { opacity: 1, transitionDelay: RESIZE_LINE_DELAY },
-        '&[data-dragging="true"]::after, &:focus-visible::after': {
-          opacity: 1,
-          transitionDelay: '0ms',
-        },
       }}
       tabIndex={0}
     />

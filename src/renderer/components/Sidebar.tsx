@@ -35,6 +35,7 @@ import CreatePlaylistDialog from './CreatePlaylistDialog';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { fadeIn } from '../styles/motion';
 import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
+import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
 
 export default function Sidebar() {
   // Server state via TanStack Query; we explicitly ignore the loading
@@ -250,7 +251,6 @@ export default function Sidebar() {
       <Drawer
         anchor="left"
         open={sidebarOpen}
-        slotProps={{ paper: { 'data-testid': 'sidebar' } as object }}
         sx={{
           width: SIDEBAR_WIDTH_CSS,
           flexShrink: 0,
@@ -259,7 +259,7 @@ export default function Sidebar() {
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
-            height: 'calc(100vh - 100px)',
+            height: ABOVE_PLAYER_HEIGHT,
             WebkitAppRegion: 'drag',
             '& .MuiListItemButton-root, & .MuiIconButton-root, & .MuiListItemIcon-root, & .MuiListItemText-root':
               {
@@ -270,6 +270,7 @@ export default function Sidebar() {
         variant="persistent"
       >
         <Paper
+          data-testid="sidebar"
           elevation={0}
           sx={{
             borderRadius: '0px',

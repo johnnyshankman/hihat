@@ -1553,6 +1553,17 @@ interface RawSettingsRow {
 }
 
 /**
+ * Sidebar width as stored: a positive whole number of px, else null
+ * (default). The renderer clamps it to the window; this only keeps
+ * values that came over IPC or off disk well-formed.
+ */
+function sanitizeSidebarWidth(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? Math.round(value)
+    : null;
+}
+
+/**
  * Convert a raw `settings` row to the renderer-facing Settings shape.
  * JSON parses are wrapped per-field so a corrupted single field falls
  * back to its default instead of nuking every other setting. `columns`
@@ -1605,8 +1616,7 @@ function parseSettingsRow(raw: RawSettingsRow): Settings {
     // '' → null (system default).
     selectedAudioOutputDeviceId: raw.selectedAudioOutputDeviceId || null,
     // null covers pre-migration rows; the renderer clamps the value.
-    sidebarWidth:
-      typeof raw.sidebarWidth === 'number' ? raw.sidebarWidth : null,
+    sidebarWidth: sanitizeSidebarWidth(raw.sidebarWidth),
   };
 }
 
@@ -1732,7 +1742,7 @@ export function updateSettings(settings: Settings): boolean {
           settings.columnOrder ? JSON.stringify(settings.columnOrder) : null,
           settings.sortArtistByAlbumArtist ? 1 : 0,
           settings.selectedAudioOutputDeviceId || null,
-          settings.sidebarWidth ?? null,
+          sanitizeSidebarWidth(settings.sidebarWidth),
           settings.id,
         );
 
