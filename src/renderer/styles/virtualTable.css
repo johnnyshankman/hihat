@@ -119,16 +119,9 @@
   right: 0;
   top: 0;
   height: 100%;
-  width: 8px;
-  cursor: col-resize;
-  user-select: none;
-  touch-action: none;
   border-left: 1px solid var(--vt-divider);
-}
-
-.vt-th-resize-handle:hover,
-.vt-th-resize-handle.vt-resizing {
-  background-color: var(--vt-divider);
+  /* The line sits over the column divider rather than centered. */
+  --resize-line-left: -1px;
 }
 
 .vt-td {

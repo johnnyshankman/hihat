@@ -420,9 +420,10 @@ export default function VirtualTable({
                         </span>
                         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
                         <div
-                          className={`vt-th-resize-handle${
-                            header.column.getIsResizing() ? ' vt-resizing' : ''
-                          }`}
+                          className="hihat-resize-handle vt-th-resize-handle"
+                          data-resizing={
+                            header.column.getIsResizing() ? '' : undefined
+                          }
                           draggable={false}
                           onDoubleClick={() => header.column.resetSize()}
                           onDragStart={(e) => e.preventDefault()}

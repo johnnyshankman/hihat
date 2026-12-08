@@ -4,6 +4,7 @@ import { useUIStore } from '../stores';
 import { fadeIn } from '../styles/motion';
 import Library from './Library';
 import Playlists from './Playlists';
+import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
 
 export default function MainContent() {
   const currentView = useUIStore((state) => state.currentView);
@@ -20,7 +21,7 @@ export default function MainContent() {
       sx={{
         display: 'flex',
         flexDirection: 'column',
-        height: 'calc(100vh - 100px)',
+        height: ABOVE_PLAYER_HEIGHT,
         width: '100%',
         WebkitAppRegion: 'drag',
         '& button, & input, & a, & [role="button"], & .MuiTableContainer-root, & .MuiDataGrid-root, & .MuiSlider-root':

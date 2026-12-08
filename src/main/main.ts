@@ -54,6 +54,10 @@ import {
 } from './miniPlayer';
 import backupLibrary from './ipc/backupHandlers';
 import { migrateV1ToV2, needsMigration } from './migration/v1ToV2';
+import {
+  MAIN_WINDOW_MIN_HEIGHT,
+  MAIN_WINDOW_MIN_WIDTH,
+} from '../types/windowLimits';
 
 /**
  * Configure file logging for production mode
@@ -347,8 +351,8 @@ const createWindow = async () => {
     show: false,
     width: 1024,
     height: 728,
-    minWidth: 640,
-    minHeight: 400,
+    minWidth: MAIN_WINDOW_MIN_WIDTH,
+    minHeight: MAIN_WINDOW_MIN_HEIGHT,
     icon: getAssetPath('icon.png'),
     frame: false, // Use frameless window for all platforms
     backgroundColor: '#00000000', // Transparent background

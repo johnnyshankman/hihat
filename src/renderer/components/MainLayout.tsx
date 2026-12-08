@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { styled } from '@mui/material/styles';
-import { Box, Drawer, CssBaseline } from '@mui/material';
+import { Box, Drawer, CssBaseline, GlobalStyles } from '@mui/material';
 import { useLibraryStore, useUIStore } from '../stores';
 import { useLibraryReady } from '../queries';
 import Sidebar from './Sidebar';
@@ -9,8 +9,9 @@ import Settings from './Settings';
 import Player from './Player';
 import NotificationSystem from './NotificationSystem';
 import LibraryTaskPanel from './LibraryTaskPanel';
-
-const drawerWidth = 200;
+import SidebarResizeHandle from './SidebarResizeHandle';
+import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
+import { PLAYER_HEIGHT } from '../styles/layout';
 
 const Main = styled('main', { shouldForwardProp: (prop) => prop !== 'open' })<{
   open?: boolean;
@@ -21,7 +22,7 @@ const Main = styled('main', { shouldForwardProp: (prop) => prop !== 'open' })<{
     easing: theme.transitions.easing.sharp,
     duration: theme.transitions.duration.leavingScreen,
   }),
-  marginLeft: `-${drawerWidth}px`,
+  marginLeft: `calc(-1 * ${SIDEBAR_WIDTH_CSS})`,
   display: 'flex',
   flexDirection: 'column',
   width: '100%',
@@ -41,7 +42,7 @@ const PlayerWrapper = styled('div')(() => ({
   left: 0,
   right: 0,
   zIndex: 1000,
-  height: '100px',
+  height: `${PLAYER_HEIGHT}px`,
 }));
 
 export default function MainLayout() {
@@ -143,7 +144,13 @@ export default function MainLayout() {
         }}
       >
         <CssBaseline />
+        <GlobalStyles
+          styles={(t) => ({
+            ':root': { '--resize-line-color': t.palette.resizeLine },
+          })}
+        />
         <Sidebar />
+        <SidebarResizeHandle />
         <Main open={sidebarOpen}>
           <MainContent />
         </Main>
