@@ -58,49 +58,27 @@ export default function SidebarResizeHandle() {
   const { mutate: updateSettings } = useUpdateSettings();
   const sidebarOpen = useUIStore((state) => state.sidebarOpen);
 
-  // A width chosen this session, waiting for its save to reach the
-  // settings cache. It applies only while the setting still holds the
-  // value it was chosen against: the drop frame never shows the old
-  // width, and any later change to the setting (the save landing, a
-  // database reset) takes over again on its own.
-  const [pending, setPending] = useState<{
-    width: number;
-    against: number | null;
-  } | null>(null);
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
   const [dragging, setDragging] = useState(false);
 
-  const preferredWidth =
-    pending && pending.against === storedWidth
-      ? pending.width
-      : (storedWidth ?? SIDEBAR_DEFAULT_WIDTH);
+  const preferredWidth = storedWidth ?? SIDEBAR_DEFAULT_WIDTH;
   const width = clampSidebarWidth(preferredWidth, windowWidth);
   const maxWidth = sidebarMaxWidth(windowWidth);
 
   const dragRef = useRef<{
     startX: number;
     startWidth: number;
-    against: number | null;
     latest: number;
   } | null>(null);
 
+  // Runs only when the width React computes changes, never on a drop:
+  // a drag doesn't touch React state, so the dropped width stays on
+  // screen until the save reaches the settings cache and lands here.
   useLayoutEffect(() => {
     // Mid-drag the CSS variable is the source of truth; a window resize
     // re-rendering here must not snap the sidebar back.
     if (!dragRef.current) applyWidth(width);
   }, [width]);
-
-  /**
-   * Show and save a chosen width (null restores the default). `against`
-   * is the saved value the choice was made over.
-   */
-  const choose = useCallback(
-    (next: number | null, against: number | null) => {
-      setPending({ width: next ?? SIDEBAR_DEFAULT_WIDTH, against });
-      updateSettings({ sidebarWidth: next });
-    },
-    [updateSettings],
-  );
 
   /** End a drag and save where it landed. Reads only refs. */
   const finishDrag = useCallback(() => {
@@ -109,8 +87,10 @@ export default function SidebarResizeHandle() {
     dragRef.current = null;
     setDragBodyStyles(false);
     setDragging(false);
-    if (drag.latest !== drag.startWidth) choose(drag.latest, drag.against);
-  }, [choose]);
+    if (drag.latest !== drag.startWidth) {
+      updateSettings({ sidebarWidth: drag.latest });
+    }
+  }, [updateSettings]);
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -135,7 +115,6 @@ export default function SidebarResizeHandle() {
     dragRef.current = {
       startX: e.clientX,
       startWidth: width,
-      against: storedWidth,
       latest: width,
     };
     setDragBodyStyles(true);
@@ -164,7 +143,7 @@ export default function SidebarResizeHandle() {
       className="hihat-resize-handle"
       data-resizing={dragging ? '' : undefined}
       data-testid="sidebar-resize-handle"
-      onDoubleClick={() => choose(null, storedWidth)}
+      onDoubleClick={() => updateSettings({ sidebarWidth: null })}
       onLostPointerCapture={finishDrag}
       onPointerCancel={finishDrag}
       onPointerDown={handlePointerDown}
