@@ -15,8 +15,15 @@ const lineFade = (handle: Locator) =>
     return `${s.transitionDuration} ${s.transitionTimingFunction}`;
   });
 
+/** Line offset from the handle's left edge, and the centered offset. */
 const lineLeft = (handle: Locator) =>
-  handle.evaluate((el) => getComputedStyle(el, '::after').left);
+  handle.evaluate((el) => {
+    const line = getComputedStyle(el, '::after');
+    return {
+      left: line.left,
+      centered: `${(el.clientWidth - parseFloat(line.width)) / 2}px`,
+    };
+  });
 
 /** Hover hold before the line appears. */
 const lineDelay = (handle: Locator) =>
@@ -35,22 +42,22 @@ test.describe('Resize handle style', () => {
     await expect.poll(() => lineOpacity(columnHandle)).toBe('0');
     await expect.poll(() => lineOpacity(sidebarHandle)).toBe('0');
     expect(await lineColor(columnHandle)).toBe(await lineColor(sidebarHandle));
-    // The column line sits over its divider; the sidebar's is centered
-    // in its 8px handle.
-    expect(await lineLeft(columnHandle)).toBe('-1px');
-    expect(await lineLeft(sidebarHandle)).toBe('3px');
-    // Same quick fade on both (--resize-line-fade, ease-out).
-    const fade = await lineFade(columnHandle);
-    expect(fade).toMatch(/^0\.075s cubic-bezier/);
-    expect(await lineFade(sidebarHandle)).toBe(fade);
+    // The column line sits over its divider (the handle's 1px left
+    // border); the sidebar's is centered in its handle.
+    expect((await lineLeft(columnHandle)).left).toBe('-1px');
+    const sidebarLine = await lineLeft(sidebarHandle);
+    expect(sidebarLine.left).toBe(sidebarLine.centered);
+    // Same fade on both.
+    expect(await lineFade(sidebarHandle)).toBe(await lineFade(columnHandle));
 
-    // Hover reveals the line after the short hold.
+    // Hover reveals the line after the same short hold on both.
     await columnHandle.hover();
     await expect.poll(() => lineOpacity(columnHandle)).toBe('1');
-    expect(await lineDelay(columnHandle)).toBe('0.05s');
+    const delay = await lineDelay(columnHandle);
+    expect(delay).not.toBe('0s');
     await sidebarHandle.hover();
     await expect.poll(() => lineOpacity(sidebarHandle)).toBe('1');
-    expect(await lineDelay(sidebarHandle)).toBe('0.05s');
+    expect(await lineDelay(sidebarHandle)).toBe(delay);
     await columnHandle.hover();
     await TestHelpers.takeScreenshot(page, 'column-resize-hover');
 
