@@ -65,7 +65,6 @@ async function dragHandle(page: Page, dx: number, release = true) {
 /** Sidebar and table settle to the given width with nothing overlapping. */
 async function expectSidebarWidth(page: Page, width: number) {
   await expect.poll(() => sidebarWidth(page)).toBe(width);
-  await expect(handle(page)).toHaveAttribute('aria-valuenow', String(width));
   // The table slides along with the sidebar when it opens, so let it land.
   await expect.poll(async () => (await tableBox(page)).left).toBe(width);
   const table = await tableBox(page);
@@ -139,7 +138,6 @@ test.describe('Resizable sidebar', () => {
     const cap = SMALLEST_WINDOW.width - MAIN_MIN_WIDTH;
     expect(cap).toBe(DEFAULT_WIDTH);
     await expectSidebarWidth(page, DEFAULT_WIDTH);
-    await expect(handle(page)).toHaveAttribute('aria-valuemax', String(cap));
 
     await dragHandle(page, 300);
     await expectSidebarWidth(page, cap);

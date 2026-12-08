@@ -1,10 +1,12 @@
 /**
  * Sidebar width limits and clamping.
  *
- * The width is applied through a CSS custom property on the document root
+ * The preferred width lives in a CSS custom property on the document root,
  * so dragging the resize handle never re-renders the React tree that hosts
- * the track table: Sidebar and Main read the variable, and only the table's
- * own ResizeObserver reacts (exactly as it does for a window resize).
+ * the track table: Sidebar and Main read SIDEBAR_WIDTH_CSS, and only the
+ * table's own ResizeObserver reacts (exactly as it does for a window
+ * resize). The window limits are applied by CSS clamp(), from the same
+ * constants as clampSidebarWidth, which the handle uses mid-drag.
  */
 
 import { MAIN_WINDOW_MIN_WIDTH } from '../../types/windowLimits';
@@ -26,10 +28,16 @@ export const SIDEBAR_MAX_WIDTH = 360;
 export const MAIN_CONTENT_MIN_WIDTH =
   MAIN_WINDOW_MIN_WIDTH - SIDEBAR_DEFAULT_WIDTH;
 
-export const SIDEBAR_WIDTH_VAR = '--hihat-sidebar-width';
+/** The user's preferred width, before fitting it to the window. */
+export const SIDEBAR_PREFERRED_VAR = '--hihat-sidebar-preferred-width';
 
-/** CSS value for the current sidebar width, with the default as fallback. */
-export const SIDEBAR_WIDTH_CSS = `var(${SIDEBAR_WIDTH_VAR}, ${SIDEBAR_DEFAULT_WIDTH}px)`;
+/**
+ * CSS value for the sidebar width: the preference (default as fallback)
+ * clamped the same way as clampSidebarWidth, against the live window.
+ */
+export const SIDEBAR_WIDTH_CSS =
+  `clamp(${SIDEBAR_MIN_WIDTH}px, var(${SIDEBAR_PREFERRED_VAR}, ${SIDEBAR_DEFAULT_WIDTH}px), ` +
+  `min(${SIDEBAR_MAX_WIDTH}px, 100vw - ${MAIN_CONTENT_MIN_WIDTH}px))`;
 
 /** Largest width allowed for a window of the given width. */
 export function sidebarMaxWidth(windowWidth: number): number {
