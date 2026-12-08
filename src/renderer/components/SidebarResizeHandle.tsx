@@ -39,10 +39,11 @@ function setDragBodyStyles(active: boolean) {
  * end: it reads the saved width, clamps it to the window, and writes it to
  * a CSS variable that Sidebar and Main read.
  *
- * While dragging, the width is written straight to the CSS variable once
- * per frame and nothing in React state changes, so MainLayout and the
- * track table above it don't re-render per pointer move. The new width is
- * committed to state and saved once, when the drag ends.
+ * While dragging, each pointer move writes the CSS variable directly and
+ * nothing in React state changes, so MainLayout and the track table above
+ * it don't re-render per move. The browser lays out once per frame no
+ * matter how many writes land in it, so no throttling is needed. The new
+ * width is committed to state and saved once, when the drag ends.
  *
  * The saved value is the user's preference; the width shown is that value
  * clamped to the current window, so a narrow window shrinks the sidebar
@@ -82,7 +83,6 @@ export default function SidebarResizeHandle() {
     against: number | null;
     latest: number;
   } | null>(null);
-  const frameRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     // Mid-drag the CSS variable is the source of truth; a window resize
@@ -107,13 +107,7 @@ export default function SidebarResizeHandle() {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    }
     setDragBodyStyles(false);
-    // A cancelled frame may have left an intermediate width on screen.
-    applyWidth(drag.latest);
     setDragging(false);
     if (drag.latest !== drag.startWidth) choose(drag.latest, drag.against);
   }, [choose]);
@@ -123,7 +117,6 @@ export default function SidebarResizeHandle() {
     window.addEventListener('resize', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       document.documentElement.style.removeProperty(SIDEBAR_WIDTH_VAR);
       setDragBodyStyles(false);
     };
@@ -156,12 +149,7 @@ export default function SidebarResizeHandle() {
       drag.startWidth + e.clientX - drag.startX,
       window.innerWidth,
     );
-    if (frameRef.current === null) {
-      frameRef.current = requestAnimationFrame(() => {
-        frameRef.current = null;
-        if (dragRef.current) applyWidth(dragRef.current.latest);
-      });
-    }
+    applyWidth(drag.latest);
   };
 
   if (!sidebarOpen) return null;
