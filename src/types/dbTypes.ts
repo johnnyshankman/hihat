@@ -85,6 +85,7 @@ export interface Settings {
   columnOrder: string[] | null; // Persisted column order for the track table
   sortArtistByAlbumArtist: boolean; // When true, Artist column sorts by albumArtist (with fallback to artist)
   selectedAudioOutputDeviceId: string | null; // Audio output sinkId; null = system default
+  sidebarWidth: number | null; // Persisted sidebar width in px; null = default
 }
 
 /**

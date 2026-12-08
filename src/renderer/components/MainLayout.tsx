@@ -9,8 +9,8 @@ import Settings from './Settings';
 import Player from './Player';
 import NotificationSystem from './NotificationSystem';
 import LibraryTaskPanel from './LibraryTaskPanel';
-
-const drawerWidth = 200;
+import SidebarResizeHandle from './SidebarResizeHandle';
+import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
 
 const Main = styled('main', { shouldForwardProp: (prop) => prop !== 'open' })<{
   open?: boolean;
@@ -21,7 +21,7 @@ const Main = styled('main', { shouldForwardProp: (prop) => prop !== 'open' })<{
     easing: theme.transitions.easing.sharp,
     duration: theme.transitions.duration.leavingScreen,
   }),
-  marginLeft: `-${drawerWidth}px`,
+  marginLeft: `calc(-1 * ${SIDEBAR_WIDTH_CSS})`,
   display: 'flex',
   flexDirection: 'column',
   width: '100%',
@@ -144,6 +144,7 @@ export default function MainLayout() {
       >
         <CssBaseline />
         <Sidebar />
+        <SidebarResizeHandle />
         <Main open={sidebarOpen}>
           <MainContent />
         </Main>

@@ -314,6 +314,9 @@ function runMigrations(): void {
 
     // Migration 11: selectedAudioOutputDeviceId (sinkId; null = system default).
     addColumnIfNotExists('settings', 'selectedAudioOutputDeviceId', 'TEXT');
+
+    // Migration 12: sidebarWidth (px; null = default width).
+    addColumnIfNotExists('settings', 'sidebarWidth', 'INTEGER');
   } catch (error) {
     console.error('Error running database migrations:', error);
   }
@@ -463,13 +466,14 @@ function initDefaultSettings(): void {
           columnOrder: null,
           sortArtistByAlbumArtist: true,
           selectedAudioOutputDeviceId: null,
+          sidebarWidth: null,
         };
 
         // Insert default settings
         db.prepare(
           `
-          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         ).run(
           defaultSettings.id,
@@ -483,6 +487,7 @@ function initDefaultSettings(): void {
           defaultSettings.columnOrder,
           defaultSettings.sortArtistByAlbumArtist ? 1 : 0,
           defaultSettings.selectedAudioOutputDeviceId,
+          defaultSettings.sidebarWidth,
         );
       }
     } catch (error) {
@@ -519,13 +524,14 @@ function initDefaultSettings(): void {
         columnOrder: null,
         sortArtistByAlbumArtist: true,
         selectedAudioOutputDeviceId: null,
+        sidebarWidth: null,
       };
 
       // Insert default settings
       db.prepare(
         `
-        INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       ).run(
         defaultSettings.id,
@@ -539,6 +545,7 @@ function initDefaultSettings(): void {
         defaultSettings.columnOrder,
         defaultSettings.sortArtistByAlbumArtist ? 1 : 0,
         defaultSettings.selectedAudioOutputDeviceId,
+        defaultSettings.sidebarWidth,
       );
     }
   } catch (outerError) {
@@ -1542,6 +1549,7 @@ interface RawSettingsRow {
   columnOrder: string | null;
   sortArtistByAlbumArtist: number | null;
   selectedAudioOutputDeviceId: string | null;
+  sidebarWidth: number | null;
 }
 
 /**
@@ -1596,6 +1604,9 @@ function parseSettingsRow(raw: RawSettingsRow): Settings {
         : Boolean(raw.sortArtistByAlbumArtist),
     // '' → null (system default).
     selectedAudioOutputDeviceId: raw.selectedAudioOutputDeviceId || null,
+    // null covers pre-migration rows; the renderer clamps the value.
+    sidebarWidth:
+      typeof raw.sidebarWidth === 'number' ? raw.sidebarWidth : null,
   };
 }
 
@@ -1629,6 +1640,7 @@ export function getSettings(): Settings {
         columnOrder: null,
         sortArtistByAlbumArtist: true,
         selectedAudioOutputDeviceId: null,
+        sidebarWidth: null,
       };
     }
 
@@ -1674,6 +1686,7 @@ export function getSettings(): Settings {
       columnOrder: null,
       sortArtistByAlbumArtist: true,
       selectedAudioOutputDeviceId: null,
+      sidebarWidth: null,
     };
   }
 }
@@ -1701,7 +1714,8 @@ export function updateSettings(settings: Settings): boolean {
           librarySorting = ?,
           columnOrder = ?,
           sortArtistByAlbumArtist = ?,
-          selectedAudioOutputDeviceId = ?
+          selectedAudioOutputDeviceId = ?,
+          sidebarWidth = ?
         WHERE id = ?
       `,
         )
@@ -1718,6 +1732,7 @@ export function updateSettings(settings: Settings): boolean {
           settings.columnOrder ? JSON.stringify(settings.columnOrder) : null,
           settings.sortArtistByAlbumArtist ? 1 : 0,
           settings.selectedAudioOutputDeviceId || null,
+          settings.sidebarWidth ?? null,
           settings.id,
         );
 

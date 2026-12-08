@@ -34,8 +34,7 @@ import RenamePlaylistDialog from './RenamePlaylistDialog';
 import CreatePlaylistDialog from './CreatePlaylistDialog';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { fadeIn } from '../styles/motion';
-
-const drawerWidth = 200;
+import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
 
 export default function Sidebar() {
   // Server state via TanStack Query; we explicitly ignore the loading
@@ -251,11 +250,12 @@ export default function Sidebar() {
       <Drawer
         anchor="left"
         open={sidebarOpen}
+        slotProps={{ paper: { 'data-testid': 'sidebar' } as object }}
         sx={{
-          width: drawerWidth,
+          width: SIDEBAR_WIDTH_CSS,
           flexShrink: 0,
           '& .MuiDrawer-paper': {
-            width: drawerWidth,
+            width: SIDEBAR_WIDTH_CSS,
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
