@@ -11,8 +11,12 @@ import {
   clampSidebarWidth,
   sidebarMaxWidth,
 } from '../utils/sidebarWidth';
-import { RESIZE_LINE_WIDTH, resizeLineColor } from '../styles/resizeHandle';
-import { duration, easing } from '../styles/motion';
+import {
+  RESIZE_LINE_DELAY,
+  RESIZE_LINE_TRANSITION,
+  RESIZE_LINE_WIDTH,
+  resizeLineColor,
+} from '../styles/resizeHandle';
 
 const HANDLE_WIDTH = 8;
 const KEYBOARD_PERSIST_DELAY_MS = 400;
@@ -187,10 +191,10 @@ export default function SidebarResizeHandle() {
           width: `${RESIZE_LINE_WIDTH}px`,
           backgroundColor: (t) => resizeLineColor(t.palette.mode),
           opacity: 0,
-          transition: `opacity ${duration.fast} ${easing.standard}`,
+          transition: RESIZE_LINE_TRANSITION,
         },
         // Delay the hover reveal so passing the edge doesn't flash a line.
-        '&:hover::after': { opacity: 1, transitionDelay: duration.fast },
+        '&:hover::after': { opacity: 1, transitionDelay: RESIZE_LINE_DELAY },
         '&[data-dragging="true"]::after, &:focus-visible::after': {
           opacity: 1,
           transitionDelay: '0ms',

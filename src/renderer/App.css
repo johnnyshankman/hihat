@@ -9,6 +9,11 @@
   --motion-slow: 320ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: ease;
+
+  /* Resize-handle line (sidebar edge, table column edges). Short hover
+     hold so passing an edge doesn't flash, then a quick fade. */
+  --resize-line-delay: 50ms;
+  --resize-line-fade: 75ms;
 }
 
 @keyframes hihat-fade-in {

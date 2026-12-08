@@ -127,7 +127,8 @@
 }
 
 /*
- * Same reveal as the sidebar edge (styles/resizeHandle.ts): a 2px line
+ * Same reveal as the sidebar edge (styles/resizeHandle.ts, timing from
+ * the --resize-line-* tokens in App.css): a 2px line
  * fades in over the column divider after a short hover, and shows at
  * once while dragging. Width and color must match that file.
  */
@@ -140,13 +141,13 @@
   width: 2px;
   background-color: var(--vt-resize-line);
   opacity: 0;
-  transition: opacity var(--motion-fast) var(--ease-standard);
+  transition: opacity var(--resize-line-fade) var(--ease-out);
   pointer-events: none;
 }
 
 .vt-th-resize-handle:hover::after {
   opacity: 1;
-  transition-delay: var(--motion-fast);
+  transition-delay: var(--resize-line-delay);
 }
 
 .vt-th-resize-handle.vt-resizing::after {
