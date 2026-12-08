@@ -126,9 +126,32 @@
   border-left: 1px solid var(--vt-divider);
 }
 
-.vt-th-resize-handle:hover,
-.vt-th-resize-handle.vt-resizing {
-  background-color: var(--vt-divider);
+/*
+ * Same reveal as the sidebar edge (styles/resizeHandle.ts): a 2px line
+ * fades in over the column divider after a short hover, and shows at
+ * once while dragging. Width and color must match that file.
+ */
+.vt-th-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background-color: var(--vt-resize-line);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+  pointer-events: none;
+}
+
+.vt-th-resize-handle:hover::after {
+  opacity: 1;
+  transition-delay: var(--motion-fast);
+}
+
+.vt-th-resize-handle.vt-resizing::after {
+  opacity: 1;
+  transition-delay: 0ms;
 }
 
 .vt-td {
