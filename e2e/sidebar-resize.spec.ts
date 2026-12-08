@@ -120,20 +120,6 @@ test.describe('Resizable sidebar', () => {
     await expect.poll(() => savedWidth(page)).toBeNull();
   });
 
-  test('keyboard resizes the focused handle', async () => {
-    await handle(page).focus();
-    await page.keyboard.press('ArrowRight');
-    await expectSidebarWidth(page, DEFAULT_WIDTH + 10);
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('ArrowLeft');
-    await expectSidebarWidth(page, DEFAULT_WIDTH - 10);
-    await page.keyboard.press('End');
-    await expectSidebarWidth(page, MAX_WIDTH);
-    await page.keyboard.press('Home');
-    await expectSidebarWidth(page, MIN_WIDTH);
-    await expect.poll(() => savedWidth(page)).toBe(MIN_WIDTH);
-  });
-
   test('closing and reopening the sidebar keeps its width', async () => {
     await dragHandle(page, 60);
     await expectSidebarWidth(page, DEFAULT_WIDTH + 60);

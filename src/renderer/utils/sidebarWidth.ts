@@ -26,9 +26,6 @@ export const SIDEBAR_MAX_WIDTH = 360;
 export const MAIN_CONTENT_MIN_WIDTH =
   MAIN_WINDOW_MIN_WIDTH - SIDEBAR_DEFAULT_WIDTH;
 
-/** Step for keyboard resizing (arrow keys on the focused handle). */
-export const SIDEBAR_KEYBOARD_STEP = 10;
-
 export const SIDEBAR_WIDTH_VAR = '--hihat-sidebar-width';
 
 /** CSS value for the current sidebar width, with the default as fallback. */

@@ -10,7 +10,6 @@ import { useSettings, useUpdateSettings } from '../queries';
 import { useUIStore } from '../stores';
 import {
   SIDEBAR_DEFAULT_WIDTH,
-  SIDEBAR_KEYBOARD_STEP,
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_WIDTH_CSS,
   SIDEBAR_WIDTH_VAR,
@@ -18,8 +17,6 @@ import {
   sidebarMaxWidth,
 } from '../utils/sidebarWidth';
 import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
-
-const KEYBOARD_PERSIST_DELAY_MS = 400;
 
 function applyWidth(width: number) {
   document.documentElement.style.setProperty(SIDEBAR_WIDTH_VAR, `${width}px`);
@@ -86,7 +83,6 @@ export default function SidebarResizeHandle() {
     latest: number;
   } | null>(null);
   const frameRef = useRef<number | null>(null);
-  const keyboardPersistRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useLayoutEffect(() => {
     // Mid-drag the CSS variable is the source of truth; a window resize
@@ -94,25 +90,16 @@ export default function SidebarResizeHandle() {
     if (!dragRef.current) applyWidth(width);
   }, [width]);
 
-  const cancelKeyboardPersist = useCallback(() => {
-    if (keyboardPersistRef.current) {
-      clearTimeout(keyboardPersistRef.current);
-      keyboardPersistRef.current = null;
-    }
-  }, []);
-
   /**
    * Show and save a chosen width (null restores the default). `against`
    * is the saved value the choice was made over.
    */
   const choose = useCallback(
     (next: number | null, against: number | null) => {
-      // Any pending keyboard save is older than this choice.
-      cancelKeyboardPersist();
       setPending({ width: next ?? SIDEBAR_DEFAULT_WIDTH, against });
       updateSettings({ sidebarWidth: next });
     },
-    [cancelKeyboardPersist, updateSettings],
+    [updateSettings],
   );
 
   /** End a drag and save where it landed. Reads only refs. */
@@ -137,11 +124,10 @@ export default function SidebarResizeHandle() {
     return () => {
       window.removeEventListener('resize', handleResize);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      cancelKeyboardPersist();
       document.documentElement.style.removeProperty(SIDEBAR_WIDTH_VAR);
       setDragBodyStyles(false);
     };
-  }, [cancelKeyboardPersist]);
+  }, []);
 
   // Closing the sidebar mid-drag (keyboard shortcut) unmounts the handle
   // before pointerup ever reaches it, so finish the drag here.
@@ -178,25 +164,6 @@ export default function SidebarResizeHandle() {
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    let next: number;
-    if (e.key === 'ArrowLeft') next = width - SIDEBAR_KEYBOARD_STEP;
-    else if (e.key === 'ArrowRight') next = width + SIDEBAR_KEYBOARD_STEP;
-    else if (e.key === 'Home') next = SIDEBAR_MIN_WIDTH;
-    else if (e.key === 'End') next = maxWidth;
-    else return;
-    e.preventDefault();
-    next = clampSidebarWidth(next, windowWidth);
-    if (next === width) return;
-    setPending({ width: next, against: storedWidth });
-    // Held arrow keys repeat quickly; save once they settle.
-    cancelKeyboardPersist();
-    keyboardPersistRef.current = setTimeout(() => {
-      keyboardPersistRef.current = null;
-      updateSettings({ sidebarWidth: next });
-    }, KEYBOARD_PERSIST_DELAY_MS);
-  };
-
   if (!sidebarOpen) return null;
 
   return (
@@ -210,7 +177,6 @@ export default function SidebarResizeHandle() {
       data-resizing={dragging ? '' : undefined}
       data-testid="sidebar-resize-handle"
       onDoubleClick={() => choose(null, storedWidth)}
-      onKeyDown={handleKeyDown}
       onLostPointerCapture={finishDrag}
       onPointerCancel={finishDrag}
       onPointerDown={handlePointerDown}
@@ -226,7 +192,6 @@ export default function SidebarResizeHandle() {
         zIndex: (t) => t.zIndex.drawer + 1,
         WebkitAppRegion: 'no-drag',
       }}
-      tabIndex={0}
     />
   );
 }
