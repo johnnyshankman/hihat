@@ -4,8 +4,9 @@ import React, {
   useRef,
   useEffect,
   useCallback,
+  useDeferredValue,
 } from 'react';
-import { Box, Typography, IconButton, Tooltip } from '@mui/material';
+import { Box, Typography, IconButton, Tooltip, Button } from '@mui/material';
 import { keyframes } from '@mui/system';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -28,6 +29,7 @@ import {
   useUpdateSettings,
   DEFAULT_COLUMNS,
 } from '../queries';
+import { queryClient } from '../queries/client';
 import TrackContextMenu from './TrackContextMenu';
 import MultiSelectContextMenu from './MultiSelectContextMenu';
 import PlaylistSelectionDialog from './PlaylistSelectionDialog';
@@ -40,6 +42,9 @@ import VirtualTable from './VirtualTable';
 import NotificationButton from './NotificationButton';
 import TableSkeleton from './TableSkeleton';
 import LibraryWelcome from './LibraryWelcome';
+import AlbumView from './AlbumView';
+import type { AlbumGroup } from '../utils/albumGrouping';
+import AlbumMetadataDialog from './AlbumMetadataDialog';
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 import {
   getRowClassName,
@@ -104,6 +109,10 @@ export default function Library() {
   const globalFilter = useLibraryStore(
     (state) => state.searchFilters.library ?? '',
   );
+  // Album View renders a much larger DOM subtree than the virtualized table.
+  // Keep the search field/store update responsive and let React render the
+  // expensive album result from a deferred filter value.
+  const deferredGlobalFilter = useDeferredValue(globalFilter);
   // Settings live in TanStack Query. updateSettings.mutate is the
   // unified write surface; the cross-store fan-out from sort changes
   // (into libraryStore.libraryViewState so trackSelectionUtils sees
@@ -115,6 +124,7 @@ export default function Library() {
   const columnWidths = settings?.columnWidths ?? null;
   const persistedSorting = settings?.librarySorting ?? DEFAULT_LIBRARY_SORTING;
   const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  const libraryViewMode = settings?.libraryViewMode ?? 'table';
   // Re-mint the sorting reference when the artist-comparator toggle flips
   // so @tanstack/react-table's `getSortedRowModel` memo (keyed on the
   // sorting state reference + the pre-sorted row model) invalidates and
@@ -164,6 +174,7 @@ export default function Library() {
   const [editMetadataTrackId, setEditMetadataTrackId] = useState<string | null>(
     null,
   );
+  const [editAlbum, setEditAlbum] = useState<AlbumGroup | null>(null);
   const [selectedTracks, setSelectedTracks] = useState<Record<string, boolean>>(
     {},
   );
@@ -210,6 +221,33 @@ export default function Library() {
     playTrack(trackId, 'library');
   };
 
+  const albumTracks = useMemo(() => {
+    let filtered = tracks;
+    if (artistFilter) {
+      filtered = filtered.filter(
+        (track) =>
+          (track.albumArtist || track.artist || 'Unknown Artist') ===
+          artistFilter,
+      );
+    }
+    if (albumFilter) {
+      filtered = filtered.filter(
+        (track) => (track.album || 'Unknown Album') === albumFilter,
+      );
+    }
+    if (!deferredGlobalFilter) return filtered;
+    const search = deferredGlobalFilter.toLocaleLowerCase();
+    return filtered.filter((track) =>
+      [
+        track.title,
+        track.artist,
+        track.album,
+        track.albumArtist,
+        track.genre,
+      ].some((value) => (value ?? '').toLocaleLowerCase().includes(search)),
+    );
+  }, [tracks, artistFilter, albumFilter, deferredGlobalFilter]);
+
   const handleContextMenu = (event: React.MouseEvent, trackId: string) => {
     event.preventDefault();
     setContextMenu({
@@ -229,6 +267,29 @@ export default function Library() {
 
   const handleEditMetadata = (trackId: string) => {
     setEditMetadataTrackId(trackId);
+  };
+
+  const handleEditAlbum = (album: AlbumGroup) => {
+    setEditAlbum(album);
+  };
+
+  const handleAlbumArtwork = async (
+    album: AlbumGroup,
+    imagePath: string | null,
+  ) => {
+    const result = await window.electron.albumArt.setForTracks(
+      album.tracks.map((track) => track.id),
+      imagePath,
+    );
+    queryClient.invalidateQueries({ queryKey: ['albumArt'] });
+    if (result.success) {
+      showNotification('Album artwork updated', 'success');
+    } else {
+      showNotification(
+        `${result.updatedCount} files updated; ${result.failedCount} failed`,
+        'warning',
+      );
+    }
   };
 
   const handleClosePlaylistDialog = () => {
@@ -818,6 +879,28 @@ export default function Library() {
             </Box>
           </Box>
         )}
+        {hasTracks && (
+          <Box sx={{ display: 'flex', gap: 0.5, ml: 1 }}>
+            <Button
+              onClick={() =>
+                updateSettings.mutate({ libraryViewMode: 'table' })
+              }
+              size="small"
+              variant={libraryViewMode === 'table' ? 'contained' : 'text'}
+            >
+              Table
+            </Button>
+            <Button
+              onClick={() =>
+                updateSettings.mutate({ libraryViewMode: 'albums' })
+              }
+              size="small"
+              variant={libraryViewMode === 'albums' ? 'contained' : 'text'}
+            >
+              Albums
+            </Button>
+          </Box>
+        )}
         {showSearch && (
           <Box
             sx={{
@@ -908,6 +991,8 @@ export default function Library() {
       globalFilter,
       browserOpen,
       setBrowserOpen,
+      libraryViewMode,
+      updateSettings,
     ],
   );
 
@@ -988,6 +1073,7 @@ export default function Library() {
         sx={{
           flexGrow: 1,
           height: '100%',
+          minHeight: 0,
           width: '100%',
           padding: 0,
           margin: 0,
@@ -996,32 +1082,45 @@ export default function Library() {
           backgroundColor: (theme) => theme.palette.background.default,
         }}
       >
-        <VirtualTable
-          browserPanel={browserPanel}
-          columnOrder={columnOrder || undefined}
-          columns={columns}
-          columnVisibility={
-            (columnVisibility as unknown as Record<string, boolean>) || {}
-          }
-          data={data}
-          emptyState={emptyStateContent}
-          getRowClassName={handleGetRowClassName}
-          globalFilter={globalFilter}
-          initialColumnSizing={columnWidths || {}}
-          onColumnOrderChange={handleColumnOrderChange}
-          onColumnSizingPersist={handleColumnSizingPersist}
-          onColumnVisibilityChange={handleColumnVisibilityToggle}
-          onRowClick={handleRowClick}
-          onRowContextMenu={handleRowContextMenu}
-          onRowDoubleClick={handleRowDoubleClick}
-          onRowDragStart={handleRowDragStart}
-          onSortingChange={handleSortingChange}
-          selectedTrackIds={Object.keys(selectedTracks)}
-          sorting={sorting}
-          tableRef={tableRef}
-          toolbar={toolbarContent}
-          virtualizerRef={rowVirtualizerRef}
-        />
+        {libraryViewMode === 'albums' ? (
+          <>
+            {toolbarContent}
+            {browserPanel}
+            <AlbumView
+              onArtwork={handleAlbumArtwork}
+              onEditAlbum={handleEditAlbum}
+              onEditTrack={handleEditMetadata}
+              tracks={albumTracks}
+            />
+          </>
+        ) : (
+          <VirtualTable
+            browserPanel={browserPanel}
+            columnOrder={columnOrder || undefined}
+            columns={columns}
+            columnVisibility={
+              (columnVisibility as unknown as Record<string, boolean>) || {}
+            }
+            data={data}
+            emptyState={emptyStateContent}
+            getRowClassName={handleGetRowClassName}
+            globalFilter={globalFilter}
+            initialColumnSizing={columnWidths || {}}
+            onColumnOrderChange={handleColumnOrderChange}
+            onColumnSizingPersist={handleColumnSizingPersist}
+            onColumnVisibilityChange={handleColumnVisibilityToggle}
+            onRowClick={handleRowClick}
+            onRowContextMenu={handleRowContextMenu}
+            onRowDoubleClick={handleRowDoubleClick}
+            onRowDragStart={handleRowDragStart}
+            onSortingChange={handleSortingChange}
+            selectedTrackIds={Object.keys(selectedTracks)}
+            sorting={sorting}
+            tableRef={tableRef}
+            toolbar={toolbarContent}
+            virtualizerRef={rowVirtualizerRef}
+          />
+        )}
       </Box>
 
       {/* Playlist selection dialog */}
@@ -1038,6 +1137,10 @@ export default function Library() {
         onClose={() => setEditMetadataTrackId(null)}
         open={editMetadataTrackId !== null}
         trackId={editMetadataTrackId}
+      />
+      <AlbumMetadataDialog
+        album={editAlbum}
+        onClose={() => setEditAlbum(null)}
       />
 
       {/* Context menu - show multi-select menu if multiple tracks selected */}

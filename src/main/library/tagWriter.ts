@@ -12,7 +12,7 @@
  */
 
 import * as mm from 'music-metadata';
-import { File as TaglibFile } from 'node-taglib-sharp';
+import { File as TaglibFile, Picture, PictureType } from 'node-taglib-sharp';
 import { MetadataToWrite } from '../../types/dbTypes';
 
 const SUPPORTED_CONTAINERS = ['MPEG', 'FLAC', 'Ogg'];
@@ -89,5 +89,47 @@ export async function writeMetadataToFile(
       success: false,
       message: (error as Error).message || 'Failed to write tags to file',
     };
+  }
+}
+
+export async function writeAlbumArtToFile(
+  filePath: string,
+  imagePath: string | null,
+): Promise<{ success: boolean; message?: string }> {
+  let file: TaglibFile | undefined;
+  try {
+    const parsed = await mm.parseFile(filePath, {
+      duration: false,
+      skipCovers: true,
+    });
+    if (
+      !parsed.format.container ||
+      !isSupported(parsed.format.container, parsed.format.codec)
+    ) {
+      return {
+        success: false,
+        message: `File tag writing is not supported for ${parsed.format.container ?? 'unknown'} format`,
+      };
+    }
+    file = TaglibFile.createFromPath(filePath);
+    file.tag.pictures = imagePath
+      ? [
+          Picture.fromFullData(
+            Picture.fromPath(imagePath).data,
+            PictureType.FrontCover,
+            'image/jpeg',
+            '',
+          ),
+        ]
+      : [];
+    file.save();
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      message: (error as Error).message || 'Failed to write album artwork',
+    };
+  } finally {
+    file?.dispose();
   }
 }

@@ -25,7 +25,7 @@ function SearchBar({
 }: SearchBarProps) {
   const [value, setValue] = useState(initialValue);
   const inputRef = useRef<HTMLInputElement>(null);
-  const debouncedValue = useDebouncedValue(value, 150);
+  const debouncedValue = useDebouncedValue(value, 300);
 
   // Sync internal value when initialValue changes (e.g. playlist switch)
   useEffect(() => {
