@@ -266,7 +266,7 @@ export default function Settings({ onClose }: SettingsProps) {
           // Match the library/playlist top toolbar height (.vt-toolbar
           // min-height: 44px in virtualTable.css) so the Settings header
           // lines up with every other header in the app.
-          minHeight: 44,
+          minHeight: 68,
           borderBottom: (t) => `1px solid ${t.palette.divider}`,
           position: 'sticky',
           top: 0,
@@ -394,10 +394,13 @@ export default function Settings({ onClose }: SettingsProps) {
             variant="caption"
           >
             Keep a copy of your music library on an external drive or in another
-            folder. Each backup copies only new and changed songs, and songs you
-            removed from your library are removed from the backup too, so it
-            always matches. Removed songs are kept in a .hihat-trash folder in
-            the backup until your next backup.
+            folder. Each backup copies only new and changed songs. Songs you
+            removed from your library are removed from the backup too.
+            <br />
+            <br />
+            Removed songs are kept in a{' '}
+            <span style={{ fontFamily: 'monospace' }}>.hihat-trash</span> folder
+            in the backup until your next backup.
           </Typography>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Button
@@ -421,8 +424,8 @@ export default function Settings({ onClose }: SettingsProps) {
             sx={{ display: 'block', mb: 2 }}
             variant="caption"
           >
-            Switch between dark and light themes. The dark theme is easier on
-            the eyes, and the light theme has a classic iTunes feel.
+            Switch between dark and light themes. Dark is easier on the eyes,
+            and the light has an iTunes feel.
           </Typography>
 
           <FormGroup>
