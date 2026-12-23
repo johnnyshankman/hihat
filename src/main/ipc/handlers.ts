@@ -27,7 +27,11 @@ import * as mm from 'music-metadata';
 import log from 'electron-log';
 import * as db from '../db';
 import { IPCHandler } from '../../types/ipc';
-import { scanLibrary, importFiles } from '../library/scanner';
+import {
+  changeLibraryFolder,
+  scanLibrary,
+  importFiles,
+} from '../library/scanner';
 import {
   BUSY_MESSAGE,
   dismissInterruptedTask,
@@ -298,12 +302,17 @@ export const libraryHandlers = {
     try {
       const result = await runExclusive(
         'scan',
-        () => scanLibrary(libraryPath, { replaceExisting }),
+        (): Promise<{
+          tracksAdded: number;
+          tracksRemoved: number;
+          tracksKept?: number;
+        }> =>
+          replaceExisting
+            ? changeLibraryFolder(libraryPath)
+            : scanLibrary(libraryPath),
         {
-          describe: ({ tracksAdded, tracksRemoved }) => ({
-            tracksAdded,
-            tracksRemoved,
-          }),
+          details: replaceExisting ? { newLibraryPath: libraryPath } : {},
+          describe: (counts) => counts,
         },
       );
       if (!result.ran) {

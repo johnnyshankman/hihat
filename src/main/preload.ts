@@ -39,8 +39,8 @@ const electronHandler = {
     /**
      * Scan a directory for music files and add them to the library
      * @param libraryPath - Path to the directory to scan
-     * @param options.replaceExisting - Clear existing tracks first, as
-     *   part of the same task (music folder change)
+     * @param options.replaceExisting - Switch the library to this folder.
+     *   Songs found in both keep their play counts and playlists
      */
     scan(
       libraryPath: string,

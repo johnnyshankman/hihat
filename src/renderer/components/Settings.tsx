@@ -348,15 +348,15 @@ function FolderChangeSummary({
   plays,
   to,
 }: FolderChangeSummaryProps) {
-  const losses = [
-    plays > 0 &&
-      `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'} will reset to zero`,
+  const history = [
+    plays > 0 && `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`,
     playlistCount > 0 &&
-      `${playlistCount.toLocaleString()} ${playlistCount === 1 ? 'playlist' : 'playlists'} will be emptied`,
+      `${playlistCount.toLocaleString()} ${playlistCount === 1 ? 'playlist' : 'playlists'}`,
   ].filter(Boolean);
   return (
     <>
-      hihat will replace your current library with the songs in the new folder.
+      Songs found in both folders keep their play counts and their places in
+      your playlists.
       <Box
         component="dl"
         sx={{
@@ -377,11 +377,12 @@ function FolderChangeSummary({
         <dt>To</dt>
         <dd>{to}</dd>
       </Box>
-      {losses.length > 0 && (
-        <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
-          {losses.join(' and ')}.{' '}
-        </Box>
-      )}
+      <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+        Songs that aren’t in the new folder leave your library
+        {history.length > 0 &&
+          `, along with their share of your ${history.join(' and ')}`}
+        .
+      </Box>{' '}
       Your music files won’t be touched.
     </>
   );
@@ -515,17 +516,10 @@ export default function Settings({ onClose }: SettingsProps) {
     }
   };
 
-  const applyLibraryPath = async (nextPath: string) => {
-    try {
-      await updateSettings.mutateAsync({ libraryPath: nextPath });
-    } catch (error) {
-      console.error('Error saving music folder:', error);
-      return;
-    }
-    // Clears the old library and scans the new folder as one background
-    // task. The current library stays on screen until the new one is ready.
+  // The folder setting, songs and playlists all change together when the
+  // task finishes. Until then the current library stays as it is.
+  const changeLibraryFolder = (nextPath: string) =>
     startRescan(nextPath, { replaceExisting: true });
-  };
 
   const handleSelectLibraryPath = async () => {
     if (taskRunning) return;
@@ -548,7 +542,7 @@ export default function Settings({ onClose }: SettingsProps) {
 
       // With no songs yet there is nothing to lose, so nothing to confirm.
       if (tracks?.length === 0) {
-        await applyLibraryPath(picked);
+        changeLibraryFolder(picked);
         return;
       }
 
@@ -562,7 +556,7 @@ export default function Settings({ onClose }: SettingsProps) {
 
   const handleConfirmPathChange = () => {
     setPathDialogOpen(false);
-    applyLibraryPath(newLibraryPath);
+    changeLibraryFolder(newLibraryPath);
   };
 
   const handleResetDatabase = async () => {
@@ -677,7 +671,7 @@ export default function Settings({ onClose }: SettingsProps) {
             onClick={handleSelectLibraryPath}
             warning={
               libraryPath
-                ? 'Changing this replaces your current library with the songs in the new folder. Play counts reset to zero and your playlists will be emptied. Your music files aren’t touched.'
+                ? 'Changing this replaces your library with the songs in the new folder. Songs found in both keep their play counts and playlists. The rest are removed from hihat. Your music files aren’t touched.'
                 : undefined
             }
           />

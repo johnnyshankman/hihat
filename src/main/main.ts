@@ -47,7 +47,7 @@ import {
   setMainWindow as setLibraryTaskMainWindow,
   stopActiveTask,
 } from './library/libraryTask';
-import type { LibraryTaskKind } from '../types/ipc';
+import type { ActiveLibraryTask, LibraryTaskKind } from '../types/ipc';
 import {
   setMainWindow as setMiniPlayerMainWindow,
   setupMiniPlayerHandlers,
@@ -253,6 +253,14 @@ const QUIT_PROMPTS: Record<
   },
 };
 
+// A folder change writes nothing until the end, so there is no partial
+// result to keep.
+const FOLDER_CHANGE_QUIT_PROMPT = {
+  message: 'Your music folder is still being changed.',
+  detail:
+    'If you quit now, your current library stays as it is and hihat will offer to change the folder again next time it opens.',
+};
+
 let quitConfirmed = false;
 let quitPromptOpen = false;
 
@@ -267,15 +275,18 @@ const stopTaskAndQuit = async () => {
  * Ask before quitting while a library task runs. Keep Running is the
  * default so an accidental Cmd+Q doesn't cut a long scan short.
  */
-const confirmQuitDuringTask = async (kind: LibraryTaskKind) => {
+const confirmQuitDuringTask = async (task: ActiveLibraryTask) => {
   quitPromptOpen = true;
+  const prompt = task.newLibraryPath
+    ? FOLDER_CHANGE_QUIT_PROMPT
+    : QUIT_PROMPTS[task.kind];
   const options: MessageBoxOptions = {
     type: 'warning',
     buttons: ['Keep Running', 'Quit'],
     defaultId: 0,
     cancelId: 0,
-    message: QUIT_PROMPTS[kind].message,
-    detail: QUIT_PROMPTS[kind].detail,
+    message: prompt.message,
+    detail: prompt.detail,
   };
   try {
     const { response } =
@@ -622,7 +633,7 @@ app.on('before-quit', (event) => {
   const task = getActiveTask();
   if (!task || quitConfirmed) return;
   event.preventDefault();
-  if (!quitPromptOpen) confirmQuitDuringTask(task.kind);
+  if (!quitPromptOpen) confirmQuitDuringTask(task);
 });
 
 // A termination signal (logout, `kill`, Activity Monitor's Quit) can't

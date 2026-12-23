@@ -102,6 +102,9 @@ export function loadInterruptedTask(): void {
         ...(typeof parsed.backupPath === 'string'
           ? { backupPath: parsed.backupPath }
           : {}),
+        ...(typeof parsed.newLibraryPath === 'string'
+          ? { newLibraryPath: parsed.newLibraryPath }
+          : {}),
       };
     } else {
       removeMarker();
@@ -127,16 +130,26 @@ export function getActiveTask(): ActiveLibraryTask | null {
   return active;
 }
 
+/** What an interrupted run needs to be run again; kept in the marker. */
+interface TaskDetails {
+  backupPath?: string;
+  newLibraryPath?: string;
+}
+
 /**
  * Take the lock for `kind`. Returns false when another task holds it.
  * The caller must pair a successful begin with `endTask`.
  */
-function beginTask(
-  kind: LibraryTaskKind,
-  details: { backupPath?: string } = {},
-): boolean {
+function beginTask(kind: LibraryTaskKind, details: TaskDetails = {}): boolean {
   if (active) return false;
-  active = { kind, startedAt: Date.now(), progress: null };
+  active = {
+    kind,
+    startedAt: Date.now(),
+    progress: null,
+    ...(details.newLibraryPath
+      ? { newLibraryPath: details.newLibraryPath }
+      : {}),
+  };
   stopRequested = false;
   interrupted = null;
   settled = new Promise((resolve) => {
@@ -211,7 +224,7 @@ export async function runExclusive<T>(
   fn: () => Promise<T>,
   options: {
     /** Recorded in the marker so an interrupted run can be retried. */
-    details?: { backupPath?: string };
+    details?: TaskDetails;
     /** Counts to report with a successful `library:taskEnded`. */
     describe?: (value: T) => Omit<LibraryTaskEnded, 'kind' | 'outcome'>;
   } = {},

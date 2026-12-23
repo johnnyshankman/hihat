@@ -10,7 +10,8 @@ import { queryKeys } from './keys';
  * `refreshAfterTrackMutation`), so this is the one place the library
  * the user sees catches up, in a single batch:
  *
- * - Refetches the `tracks` and `playlists` queries and waits for them.
+ * - Refetches the `tracks` and `playlists` queries and waits for them,
+ *   plus `settings` when the scan switched the music folder.
  * - Then calls `onRefreshed`, which App uses to reconcile playback with
  *   the new library (a playing song that no longer exists stops, and the
  *   preloaded next-up song is recomputed). Passed in rather than imported
@@ -33,6 +34,8 @@ export function useScanCompleteInvalidator(onRefreshed: () => void): void {
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.tracks }),
         qc.invalidateQueries({ queryKey: queryKeys.playlists }),
+        data.folderChanged &&
+          qc.invalidateQueries({ queryKey: queryKeys.settings }),
       ]);
       onRefreshed();
     });

@@ -14,6 +14,8 @@ export interface LibraryTaskView {
   kind: LibraryTaskKind;
   phase: 'running' | 'done' | 'error';
   startedAt: number;
+  /** Set when the scan is switching the library to this folder. */
+  newLibraryPath?: string;
   processed: number;
   /** 0 while the total isn't known yet (backup planning). */
   total: number;
@@ -61,6 +63,7 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
         kind: task.kind,
         phase: 'running',
         startedAt: task.startedAt,
+        newLibraryPath: task.newLibraryPath,
         processed: task.progress?.processed ?? 0,
         total: task.progress?.total ?? 0,
         currentFile: task.progress?.currentFile,
@@ -111,6 +114,9 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
         message,
       },
     });
+    // What carried over to a new folder is worth reading; it stays until
+    // dismissed.
+    if (task.newLibraryPath) return;
     const { startedAt } = task;
     setTimeout(() => {
       const latest = get().task;

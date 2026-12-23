@@ -1046,6 +1046,40 @@ export function getTrackById(id: string): Track | null {
   }
 }
 
+function insertTrackRow(track: Track): void {
+  db.prepare(
+    `
+    INSERT INTO tracks (
+      id, filePath, title, artist, album, albumArtist,
+      genre, duration, playCount, dateAdded, lastPlayed, lyrics, trackNumber,
+      totalTracks, discNumber, totalDiscs, year, bpm, composer, comment
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+  ).run(
+    track.id,
+    track.filePath,
+    track.title,
+    track.artist,
+    track.album,
+    track.albumArtist,
+    track.genre,
+    track.duration,
+    track.playCount,
+    track.dateAdded,
+    track.lastPlayed,
+    track.lyrics,
+    track.trackNumber,
+    track.totalTracks ?? null,
+    track.discNumber ?? null,
+    track.totalDiscs ?? null,
+    track.year ?? null,
+    track.bpm ?? null,
+    track.composer ?? null,
+    track.comment ?? null,
+  );
+}
+
 /**
  * Add a track to the database
  * @param track - Track to add
@@ -1109,55 +1143,7 @@ export function addTrack(track: Omit<Track, 'id'>): Track {
       }),
     );
 
-    const stmt = db.prepare(
-      `
-      INSERT INTO tracks (
-        id, filePath, title, artist, album, albumArtist,
-        genre, duration, playCount, dateAdded, lastPlayed, lyrics, trackNumber,
-        totalTracks, discNumber, totalDiscs, year, bpm, composer, comment
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    );
-
-    console.warn('Executing SQL statement with parameters:', [
-      newTrack.id,
-      newTrack.filePath,
-      newTrack.title,
-      newTrack.artist,
-      newTrack.album,
-      newTrack.albumArtist,
-      newTrack.genre,
-      newTrack.duration,
-      newTrack.playCount,
-      newTrack.dateAdded,
-      newTrack.lastPlayed,
-      newTrack.lyrics,
-      newTrack.trackNumber,
-    ]);
-
-    stmt.run(
-      newTrack.id,
-      newTrack.filePath,
-      newTrack.title,
-      newTrack.artist,
-      newTrack.album,
-      newTrack.albumArtist,
-      newTrack.genre,
-      newTrack.duration,
-      newTrack.playCount,
-      newTrack.dateAdded,
-      newTrack.lastPlayed,
-      newTrack.lyrics,
-      newTrack.trackNumber,
-      newTrack.totalTracks ?? null,
-      newTrack.discNumber ?? null,
-      newTrack.totalDiscs ?? null,
-      newTrack.year ?? null,
-      newTrack.bpm ?? null,
-      newTrack.composer ?? null,
-      newTrack.comment ?? null,
-    );
+    insertTrackRow(newTrack);
 
     console.warn('Track added successfully:', newTrack.id);
 
@@ -2166,4 +2152,36 @@ export function beginBatchMode(): void {
 export function endBatchMode(): void {
   batchMode = false;
   persistNow();
+}
+
+/**
+ * Swap in a whole new library: every track, the given playlists and the
+ * settings row change together or not at all. Rolled back if any
+ * statement fails, and written to disk once, atomically, at the end.
+ */
+export function replaceLibrary({
+  tracks,
+  playlists,
+  settings,
+}: {
+  tracks: Track[];
+  playlists: Playlist[];
+  settings: Settings;
+}): void {
+  beginBatchMode();
+  try {
+    db.exec('BEGIN');
+    try {
+      db.exec('DELETE FROM tracks');
+      tracks.forEach(insertTrackRow);
+      playlists.forEach(updatePlaylist);
+      updateSettings(settings);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  } finally {
+    endBatchMode();
+  }
 }
