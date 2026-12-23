@@ -1,3 +1,4 @@
+import os from 'os';
 import { test, expect, Page } from '@playwright/test';
 import { TestHelpers } from './helpers/test-helpers';
 
@@ -66,14 +67,29 @@ test.describe('Settings drawer', () => {
         .poll(() => TestHelpers.openDialogCalls(app))
         .toEqual([{ hasParentWindow: true }]);
 
-      await page
-        .getByTestId('settings-view')
-        .locator('.MuiInputAdornment-root button')
-        .first()
-        .click();
+      await page.getByRole('button', { name: 'Change Music Folder' }).click();
       await expect
         .poll(() => TestHelpers.openDialogCalls(app))
         .toEqual([{ hasParentWindow: true }, { hasParentWindow: true }]);
+
+      // Confirming a folder change wipes play counts and playlists, so
+      // canceling the picker or re-picking the same folder must not offer it.
+      const confirm = page.getByRole('dialog', { name: 'Change Music Folder' });
+      await page.waitForTimeout(500);
+      await expect(confirm).toHaveCount(0);
+
+      await TestHelpers.stubOpenDialog(app, [TestHelpers.testSongsPath()]);
+      await page.getByRole('button', { name: 'Change Music Folder' }).click();
+      await expect.poll(() => TestHelpers.openDialogCalls(app)).toHaveLength(1);
+      await page.waitForTimeout(500);
+      await expect(confirm).toHaveCount(0);
+
+      // A different folder still asks.
+      await TestHelpers.stubOpenDialog(app, [os.tmpdir()]);
+      await page.getByRole('button', { name: 'Change Music Folder' }).click();
+      await expect(confirm).toBeVisible();
+      await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toHaveCount(0);
     } finally {
       await TestHelpers.closeApp(app);
     }

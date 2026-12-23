@@ -181,7 +181,7 @@ test.describe('Background library tasks', () => {
         page.getByRole('button', { name: 'Reset Database' }),
       ).toBeDisabled();
       await expect(
-        page.getByRole('button', { name: 'Choose music folder' }),
+        page.getByRole('button', { name: 'Change Music Folder' }),
       ).toBeDisabled();
       await expect(page.getByTestId('settings-task-locked').first()).toHaveText(
         'Available when the current rescan finishes.',

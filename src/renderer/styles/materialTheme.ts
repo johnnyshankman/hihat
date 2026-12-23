@@ -11,10 +11,14 @@ declare module '@mui/material/styles' {
   interface Palette {
     tableStripe: string;
     resizeLine: string;
+    sheet: string;
+    sheetGroup: string;
   }
   interface PaletteOptions {
     tableStripe?: string;
     resizeLine?: string;
+    sheet?: string;
+    sheetGroup?: string;
   }
 }
 
@@ -101,6 +105,9 @@ export const darkTheme = createTheme({
     divider: '#1A1A1A', // Subtle divider color
     tableStripe: '#020202', // tuned dark zebra contrast
     resizeLine: 'rgba(255, 255, 255, 0.25)', // drag-to-resize handle line
+    // Side sheet elevation: each step up from the black app is lighter.
+    sheet: '#0E0E0E',
+    sheetGroup: '#1B1B1B',
     action: {
       active: '#FFFFFF',
       hover: 'rgba(255, 255, 255, 0.08)',
@@ -148,6 +155,9 @@ export const lightTheme = createTheme({
       secondary: '#666666',
     },
     resizeLine: 'rgba(0, 0, 0, 0.2)', // drag-to-resize handle line
+    // Side sheet elevation: white groups raised off a light gray sheet.
+    sheet: '#F2F2F2',
+    sheetGroup: '#FFFFFF',
     tableStripe: '#F6F6F6', // light zebra stripe — pinned hex so rendering stays byte-exact over the white background
   },
 });
