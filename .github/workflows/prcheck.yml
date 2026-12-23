@@ -13,7 +13,7 @@ concurrency:
 jobs:
   check:
     name: Typecheck, Lint & Build
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
       with:
