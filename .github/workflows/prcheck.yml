@@ -13,7 +13,7 @@ concurrency:
 jobs:
   check:
     name: Typecheck, Lint & Build
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
       with:
@@ -67,17 +67,16 @@ jobs:
             - 'postcss.config.js'
             - '.github/workflows/prcheck.yml'
 
-  e2e-shard:
-    name: E2E Shard ${{ matrix.shard }}/4
+  # One macOS runner for the whole suite: GitHub's macOS runners are often at
+  # capacity, so splitting across several just means more jobs get dropped.
+  # When this job is skipped, GitHub counts the required check as passed, so if
+  # change detection fails, run the tests rather than skip them.
+  e2e:
+    name: E2E Tests
     needs: [changes]
-    if: needs.changes.outputs.e2e == 'true'
+    if: ${{ !cancelled() && (needs.changes.outputs.e2e == 'true' || needs.changes.result == 'failure') }}
     runs-on: macos-latest
     timeout-minutes: 30
-    strategy:
-      # Let every shard finish so one failure doesn't hide others.
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
     - uses: actions/checkout@v6
       with:
@@ -98,7 +97,7 @@ jobs:
       run: npm run build
 
     - name: Run E2E tests
-      run: npx playwright test --shard=${{ matrix.shard }}/4
+      run: npx playwright test
       env:
         CI: true
         NODE_ENV: test
@@ -107,33 +106,8 @@ jobs:
       if: failure()
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-report-shard-${{ matrix.shard }}
+        name: playwright-report
         path: |
           playwright-report/
           test-results/
         retention-days: 7
-
-  # Single required status check. Shard job names include the shard number,
-  # so this job keeps the "E2E Tests" check name stable for the ruleset.
-  e2e:
-    name: E2E Tests
-    needs: [changes, e2e-shard]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-    - name: Check shard results
-      env:
-        CHANGES_RESULT: ${{ needs.changes.result }}
-        E2E_RELEVANT: ${{ needs.changes.outputs.e2e }}
-        SHARD_RESULT: ${{ needs.e2e-shard.result }}
-      run: |
-        if [ "$CHANGES_RESULT" = "failure" ] || [ "$CHANGES_RESULT" = "cancelled" ]; then
-          echo "Change detection did not complete ($CHANGES_RESULT)."
-          exit 1
-        fi
-        if [ "$E2E_RELEVANT" != "true" ]; then
-          echo "No E2E-relevant changes detected; skipping E2E tests."
-          exit 0
-        fi
-        echo "E2E shards: $SHARD_RESULT"
-        [ "$SHARD_RESULT" = "success" ]

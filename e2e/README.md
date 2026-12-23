@@ -93,7 +93,7 @@ npm run test:e2e:ui
 
 ### CI/CD
 
-Tests run automatically via GitHub Actions on all pull requests (`prcheck.yml`). The suite is split across 4 `macos-latest` runners with `playwright test --shard=N/4`; each shard runs `npm ci` -> `build` -> its share of the specs. A final `E2E Tests` job (the required status check) passes only if every shard passed. When a shard fails, its HTML report and traces are uploaded as the `playwright-report-shard-N` artifact.
+Tests run automatically via GitHub Actions on all pull requests (`prcheck.yml`). The whole suite runs as one job, `E2E Tests` (a required status check), on a single `macos-latest` runner: `npm ci` -> `build` -> `playwright test`. When it fails, its HTML report and traces are uploaded as the `playwright-report` artifact. macOS runners are scarce, so the suite isn't split across several; keep it small instead.
 
 Within one runner specs run one at a time (`workers: 1`), because they share fixture databases and songs on disk.
 
