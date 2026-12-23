@@ -10,8 +10,10 @@ import path from 'path';
 import * as mm from 'music-metadata';
 import { cpus } from 'os';
 import { promisify } from 'util';
+import { v4 as uuidv4 } from 'uuid';
 import * as db from '../db';
 import { Track } from '../../types/dbTypes';
+import { carryHistoryOver, getTrackKey, remapPlaylists } from './folderChange';
 import {
   holdTracksSnapshot,
   isStopRequested,
@@ -242,17 +244,6 @@ function calculateAudioQuality(format: mm.IFormat, extension: string): number {
   }
 
   return score;
-}
-
-/**
- * Generate a composite key for track deduplication
- * @param track - Track or partial track with metadata fields
- * @returns Lowercase composite key string
- */
-function getTrackKey(
-  track: Pick<Track, 'title' | 'artist' | 'albumArtist' | 'album'>,
-): string {
-  return `${track.title.toLowerCase()}|${track.artist.toLowerCase()}|${track.albumArtist.toLowerCase()}|${track.album.toLowerCase()}`;
 }
 
 /**
@@ -870,14 +861,10 @@ async function addTracksInChunks(
  * Scan a directory for music files and import them into the database
  * Optimized with parallel processing and batch operations
  * @param dirPath - Path to the directory
- * @param options.replaceExisting - Clear existing tracks first (music
- *   folder change). Done here, inside the task, so an interruption is
- *   recorded and the next launch offers to finish the rescan.
  * @returns Object with the number of tracks added
  */
 export async function scanLibrary(
   dirPath: string,
-  options: { replaceExisting?: boolean } = {},
 ): Promise<{ tracksAdded: number; tracksRemoved: number }> {
   debugLog(`Beginning library scan of directory: ${dirPath}`);
 
@@ -897,11 +884,6 @@ export async function scanLibrary(
 
     // Readers keep seeing the current library until this scan finishes.
     holdTracksSnapshot(db.getAllTracks());
-
-    if (options.replaceExisting) {
-      const reset = await db.resetTracks();
-      if (!reset) throw new Error('Failed to clear the previous library');
-    }
 
     // Get all music files in the directory, clearing out partial copies
     // left behind by an import that was interrupted.
@@ -1029,10 +1011,8 @@ export async function scanLibrary(
       }
     }
 
-    // Delete replaced files - process file deletions in parallel. Never when
-    // switching folders: the user is told their music files won't be touched.
-    const replacedFiles = options.replaceExisting ? [] : filesToDelete;
-    const fileDeletionPromises = replacedFiles.map(async (filePath) => {
+    // Delete replaced files - process file deletions in parallel
+    const fileDeletionPromises = filesToDelete.map(async (filePath) => {
       try {
         const fileExists = await exists(filePath);
         if (fileExists) {
@@ -1106,6 +1086,103 @@ export async function scanLibrary(
     console.error(`Error scanning library at ${dirPath}:`, error);
     throw error;
   }
+}
+
+/**
+ * Switch the library to a different music folder.
+ *
+ * The new folder is read into memory first and nothing is written until
+ * every file has been looked at. The songs, playlists and folder setting
+ * then change together in one write, so a crash, a quit or an unreadable
+ * folder leaves the current library exactly as it was. No music files are
+ * touched in either folder.
+ *
+ * Songs found in both folders keep their id, play counts and playlists.
+ * @param dirPath - The new music folder
+ * @returns Songs added, removed, and carried over from the old library
+ */
+export async function changeLibraryFolder(dirPath: string): Promise<{
+  tracksAdded: number;
+  tracksRemoved: number;
+  tracksKept: number;
+}> {
+  if (!fs.existsSync(dirPath)) {
+    throw new Error(`Library path is not accessible: ${dirPath}`);
+  }
+
+  const files = await getMusicFiles(dirPath, true);
+  if (files.length === 0 && db.getAllTracks().length > 0) {
+    throw new Error(
+      'No songs were found in that folder, so your library was left as it was.',
+    );
+  }
+  const progress = createProgressReporter(files.length);
+  progress.flush();
+
+  // Songs found so far by metadata key, so duplicates inside the folder
+  // are resolved the same way a normal scan does. They have no id yet.
+  const found = new Map<string, Track>();
+  const batchSize = Math.ceil(files.length / PARALLEL_PROCESSES);
+  for (let i = 0; i < files.length; i += batchSize) {
+    throwIfStopRequested();
+    // Batches are sequential so each one sees the songs before it.
+    // eslint-disable-next-line no-await-in-loop
+    const batch = await processBatch(
+      files.slice(i, i + batchSize),
+      new Set(),
+      found,
+      dirPath,
+      undefined, // folderRoot
+      false, // isImport=false for scan operations
+      progress.advance,
+    );
+    deduplicateBatchResults(batch).forEach((result) => {
+      const track = { ...result };
+      // A better-quality duplicate takes over the entry; its file stays.
+      delete track.replaceId;
+      delete track.oldPath;
+      found.set(getTrackKey(track), { ...track, id: '' });
+    });
+    // eslint-disable-next-line no-await-in-loop
+    await holdBatchForTests();
+  }
+  throwIfStopRequested();
+
+  // Read the current library only now: songs played or playlists edited
+  // while the folder was being read must count. No awaits from here on, so
+  // nothing can change between this read and the write.
+  const settings = db.getSettings();
+  const current = db.getAllTracks();
+  const { tracks, idMap } = carryHistoryOver({
+    current,
+    currentRoot: settings.libraryPath,
+    found: [...found.values()],
+    newRoot: dirPath,
+    createId: uuidv4,
+  });
+  db.replaceLibrary({
+    tracks,
+    playlists: remapPlaylists(db.getAllPlaylists(), idMap),
+    settings: {
+      ...settings,
+      libraryPath: dirPath,
+      lastPlayedSongId: idMap.get(settings.lastPlayedSongId ?? '') ?? null,
+    },
+  });
+
+  const keptIds = new Set(idMap.values());
+  const result = {
+    tracksAdded: tracks.length - keptIds.size,
+    tracksRemoved: current.length - idMap.size,
+    tracksKept: idMap.size,
+  };
+  sendLibraryEvent('library:scanComplete', {
+    kind: 'scan',
+    tracksAdded: result.tracksAdded,
+    tracksRemoved: result.tracksRemoved,
+    folderChanged: true,
+  });
+  return result;
 }
 
 /**

@@ -28,11 +28,34 @@ function backupDoneMessage(result: LibraryTaskEnded): string {
   return message;
 }
 
+/** How much history followed the library to its new folder. */
+function folderChangeMessage(result: LibraryTaskEnded): string {
+  const added = result.tracksAdded ?? 0;
+  const removed = result.tracksRemoved ?? 0;
+  const kept = result.tracksKept ?? 0;
+  const parts: string[] = [];
+  if (kept > 0) {
+    parts.push(
+      removed > 0
+        ? `${kept.toLocaleString()} of ${plural(kept + removed, 'song')} kept their play counts and playlists.`
+        : `${plural(kept, 'song')} kept ${kept === 1 ? 'its' : 'their'} play counts and playlists.`,
+    );
+  }
+  if (removed > 0) {
+    parts.push(
+      `${plural(removed, 'song')} ${removed === 1 ? "wasn't" : "weren't"} in the new folder.`,
+    );
+  }
+  if (added > 0) parts.push(`${plural(added, 'new song')} added.`);
+  return parts.join(' ') || 'No songs found.';
+}
+
 /** One-line summary for the progress panel's done state. */
 function doneMessage(result: LibraryTaskEnded): string {
   const added = result.tracksAdded ?? 0;
   const removed = result.tracksRemoved ?? 0;
   if (result.kind === 'backup') return backupDoneMessage(result);
+  if (result.tracksKept !== undefined) return folderChangeMessage(result);
   if (result.kind === 'import') {
     return added > 0 ? `Added ${plural(added, 'song')}.` : 'No new songs.';
   }
@@ -94,6 +117,9 @@ export default function useLibraryTaskEvents(): void {
       }),
 
       window.electron.library.onTaskEnded(async (result) => {
+        // Before any await: the scan call's own failure reply lands right
+        // after this event, and stays quiet once the panel shows the error.
+        tasks().taskEnded(result, doneMessage(result));
         // A scan or import that failed partway never sent scanComplete,
         // but it may have added songs before failing. Catch the library
         // up once, the same way completion does.
@@ -104,7 +130,6 @@ export default function useLibraryTaskEvents(): void {
           ]);
           useSettingsAndPlaybackStore.getState().reconcileWithLibrary();
         }
-        tasks().taskEnded(result, doneMessage(result));
       }),
 
       window.electron.backup.onError((message) => {

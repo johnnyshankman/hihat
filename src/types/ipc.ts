@@ -47,6 +47,8 @@ export interface LibraryTaskProgress {
 export interface ActiveLibraryTask {
   kind: LibraryTaskKind;
   startedAt: number;
+  /** Set when the scan is switching the library to this folder. */
+  newLibraryPath?: string;
   progress: LibraryTaskProgress | null;
 }
 
@@ -56,6 +58,8 @@ export interface InterruptedLibraryTask {
   startedAt: number;
   /** Destination of an interrupted backup, so it can be run again. */
   backupPath?: string;
+  /** Folder an interrupted folder change was switching to. */
+  newLibraryPath?: string;
 }
 
 /** What a successful backup changed in the backup folder. */
@@ -74,6 +78,8 @@ export interface LibraryTaskEnded {
   message?: string;
   tracksAdded?: number;
   tracksRemoved?: number;
+  /** Songs that kept their history through a music folder change. */
+  tracksKept?: number;
   backup?: BackupSummary;
 }
 
@@ -94,6 +100,8 @@ export interface ScanCompletePayload {
   kind: 'scan' | 'import';
   tracksAdded: number;
   tracksRemoved: number;
+  /** The music folder setting changed along with the library. */
+  folderChanged?: boolean;
   error?: string;
 }
 
@@ -216,7 +224,7 @@ export interface IPCRequests {
   // Library operations
   'library:scan': {
     libraryPath: string;
-    /** Clear existing tracks inside the task first (music folder change). */
+    /** Switch the library to this folder, keeping matching songs' history. */
     replaceExisting?: boolean;
   };
   'library:import': { files: string[] };

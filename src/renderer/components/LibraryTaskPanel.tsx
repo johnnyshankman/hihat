@@ -54,6 +54,13 @@ const COPY: Record<
   },
 };
 
+const FOLDER_CHANGE_COPY: (typeof COPY)[LibraryTaskKind] = {
+  running: 'Changing music folder',
+  done: 'Music folder changed',
+  failed: "Music folder wasn't changed",
+  interrupted: "Music folder change didn't finish",
+};
+
 const KIND_ICONS: Record<LibraryTaskKind, typeof SyncRoundedIcon> = {
   scan: SyncRoundedIcon,
   import: LibraryAddRoundedIcon,
@@ -126,21 +133,36 @@ function InterruptedBody({
     });
   };
   const isBackup = interrupted.kind === 'backup';
-  const canRetry = isBackup ? !!interrupted.backupPath : !!libraryPath;
+  const { newLibraryPath } = interrupted;
+  const canRetry = isBackup
+    ? !!interrupted.backupPath
+    : !!(newLibraryPath || libraryPath);
   const retry = () => {
     if (isBackup && interrupted.backupPath) {
       startBackup(interrupted.backupPath);
+    } else if (newLibraryPath) {
+      startRescan(newLibraryPath, { replaceExisting: true });
     } else if (libraryPath) {
       startRescan(libraryPath);
     }
   };
 
+  let message =
+    'Songs found so far were kept. Rescan to finish updating your library.';
+  let retryLabel = 'Rescan now';
+  if (isBackup) {
+    message =
+      'Files already copied are safe in your backup. Run it again to copy the rest.';
+    retryLabel = 'Back up again';
+  } else if (newLibraryPath) {
+    message = `Your library is unchanged. Try again to switch to “${fileName(newLibraryPath)}”.`;
+    retryLabel = 'Try again';
+  }
+
   return (
     <>
       <Typography color="text.secondary" sx={{ mt: 0.75 }} variant="body2">
-        {isBackup
-          ? 'Files already copied are safe in your backup. Run it again to copy the rest.'
-          : 'Songs found so far were kept. Rescan to finish updating your library.'}
+        {message}
       </Typography>
       <Box
         sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}
@@ -162,7 +184,7 @@ function InterruptedBody({
             size="small"
             variant="contained"
           >
-            {isBackup ? 'Back up again' : 'Rescan now'}
+            {retryLabel}
           </Button>
         )}
       </Box>
@@ -202,19 +224,23 @@ export default function LibraryTaskPanel() {
   const shownTask = shown.task;
   const shownKind = shownTask?.kind ?? shown.interrupted?.kind ?? 'scan';
   const KindIcon = KIND_ICONS[shownKind];
+  const copy =
+    (shownTask ?? shown.interrupted)?.newLibraryPath !== undefined
+      ? FOLDER_CHANGE_COPY
+      : COPY[shownKind];
 
   let title = '';
   let icon = <KindIcon fontSize="small" />;
   if (shownTask?.phase === 'running') {
-    title = `${COPY[shownKind].running}…`;
+    title = `${copy.running}…`;
   } else if (shownTask?.phase === 'done') {
-    title = COPY[shownKind].done;
+    title = copy.done;
     icon = <CheckCircleRoundedIcon color="success" fontSize="small" />;
   } else if (shownTask?.phase === 'error') {
-    title = COPY[shownKind].failed;
+    title = copy.failed;
     icon = <ErrorOutlineRoundedIcon color="error" fontSize="small" />;
   } else if (shown.interrupted) {
-    title = COPY[shownKind].interrupted;
+    title = copy.interrupted;
     icon = <WarningAmberRoundedIcon color="warning" fontSize="small" />;
   }
 
@@ -277,7 +303,7 @@ export default function LibraryTaskPanel() {
               variant={shownTask.total > 0 ? 'determinate' : 'indeterminate'}
             />
             <Typography variant="body2">
-              {COPY[shownKind].running}
+              {copy.running}
               {shownTask.total > 0
                 ? ` · ${Math.floor(percent(shownTask))}%`
                 : '…'}
@@ -307,7 +333,8 @@ export default function LibraryTaskPanel() {
                   <RemoveRoundedIcon fontSize="small" />
                 </IconButton>
               )}
-              {shownTask?.phase === 'error' && (
+              {(shownTask?.phase === 'error' ||
+                (shownTask?.phase === 'done' && shownTask.newLibraryPath)) && (
                 <IconButton
                   aria-label="Dismiss"
                   data-testid="library-task-close"

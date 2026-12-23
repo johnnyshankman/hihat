@@ -89,7 +89,7 @@ test.describe('Settings drawer', () => {
       await page.getByRole('button', { name: 'Change Music Folder' }).click();
       await expect(confirm).toBeVisible();
       await expect(confirm).toContainText(os.tmpdir());
-      await expect(confirm).toContainText(/plays will reset to zero/);
+      await expect(confirm).toContainText(/share of your [\d,]+ plays/);
       await settleTransitions(page);
       await TestHelpers.takeScreenshot(page, 'settings-change-folder');
 
