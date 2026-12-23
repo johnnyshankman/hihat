@@ -1,39 +1,391 @@
-import React, { useState, useRef } from 'react';
+import React, { useId, useState } from 'react';
 import {
   Box,
-  Typography,
-  Paper,
-  FormControl,
-  FormControlLabel,
-  FormGroup,
-  Switch,
   Button,
-  TextField,
-  InputAdornment,
+  Checkbox,
+  FormControlLabel,
   IconButton,
+  Switch,
+  Tooltip,
+  Typography,
 } from '@mui/material';
-import FolderIcon from '@mui/icons-material/Folder';
-import WarningIcon from '@mui/icons-material/Warning';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import AddIcon from '@mui/icons-material/Add';
-import BackupIcon from '@mui/icons-material/Backup';
+import { alpha, type Theme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import { useUIStore } from '../stores';
 import useLibraryTaskStore, {
   selectTaskRunning,
 } from '../stores/libraryTaskStore';
 import {
+  usePlaylists,
   useResetDatabase,
   useSettings,
+  useTracks,
   useUpdateSettings,
   getSettingsSnapshot,
   DEFAULT_COLUMNS,
 } from '../queries';
 import { startBackup, startImport, startRescan } from '../utils/libraryTasks';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
+import { duration } from '../styles/motion';
 import ConfirmationDialog from './ConfirmationDialog';
 
 const TASK_LABELS = { scan: 'rescan', import: 'import', backup: 'backup' };
+
+const COLUMN_OPTIONS: {
+  key: keyof typeof DEFAULT_COLUMNS;
+  label: string;
+}[] = [
+  { key: 'title', label: 'Title' },
+  { key: 'artist', label: 'Artist' },
+  { key: 'album', label: 'Album' },
+  { key: 'albumArtist', label: 'Album Artist' },
+  { key: 'genre', label: 'Genre' },
+  { key: 'duration', label: 'Time' },
+  { key: 'playCount', label: 'Play Count' },
+  { key: 'dateAdded', label: 'Date Added' },
+  { key: 'lastPlayed', label: 'Last Played' },
+];
+
+const captionSx = {
+  color: 'text.secondary',
+  display: 'block',
+  fontSize: '12px',
+  lineHeight: '16px',
+} as const;
+
+const focusRing = {
+  outline: '2px solid',
+  outlineColor: (t: Theme) => t.palette.primary.main,
+  outlineOffset: '1px',
+};
+
+interface SectionProps {
+  children: React.ReactNode;
+  note?: React.ReactNode;
+  title: string;
+}
+
+/**
+ * A heading and one raised surface holding everything that belongs to it.
+ * The surface groups related settings; individual settings never get their own.
+ */
+function Section({ children, note, title }: SectionProps) {
+  const titleId = useId();
+  return (
+    <Box
+      aria-labelledby={titleId}
+      component="section"
+      sx={{ '& + &': { mt: 2.5 } }}
+    >
+      <Box
+        sx={{
+          alignItems: 'baseline',
+          display: 'flex',
+          justifyContent: 'space-between',
+          mb: 0.75,
+          px: 1.5,
+        }}
+      >
+        <Typography
+          component="h3"
+          id={titleId}
+          sx={{
+            color: 'text.secondary',
+            fontSize: '13px',
+            fontWeight: 600,
+            lineHeight: '16px',
+          }}
+        >
+          {title}
+        </Typography>
+        {note}
+      </Box>
+      <Box
+        sx={{
+          backgroundColor: 'sheetGroup',
+          borderRadius: '10px',
+          px: 1.5,
+          py: 0.25,
+        }}
+      >
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
+interface SettingRowProps {
+  caption?: React.ReactNode;
+  captionId: string;
+  children: React.ReactNode;
+  /** Render as a label so clicking anywhere on the row flips its switch. */
+  isLabel?: boolean;
+  label: string;
+  labelId: string;
+}
+
+/** One line per setting: label on the left, its control on the right. */
+function SettingRow({
+  caption,
+  captionId,
+  children,
+  isLabel = false,
+  label,
+  labelId,
+}: SettingRowProps) {
+  return (
+    <Box
+      component={isLabel ? 'label' : 'div'}
+      sx={{
+        alignItems: 'center',
+        cursor: isLabel ? 'pointer' : undefined,
+        display: 'flex',
+        gap: 1.5,
+        minHeight: 38,
+        py: 0.75,
+        '& + &': {
+          borderTop: '1px solid',
+          borderColor: (t) => alpha(t.palette.text.primary, 0.08),
+        },
+      }}
+    >
+      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+        <Typography
+          component="span"
+          id={labelId}
+          sx={{ display: 'block', fontSize: '13px', lineHeight: '18px' }}
+        >
+          {label}
+        </Typography>
+        {caption && (
+          <Box component="span" id={captionId} sx={captionSx}>
+            {caption}
+          </Box>
+        )}
+      </Box>
+      {children}
+    </Box>
+  );
+}
+
+interface ButtonRowProps {
+  /** Button text. Read together with the label, e.g. "Add" + "Songs". */
+  action: string;
+  caption?: React.ReactNode;
+  destructive?: boolean;
+  /** Longer explanation, shown on hover and focus. */
+  details?: string;
+  disabled: boolean;
+  label: string;
+  onClick: () => void;
+  /** What the user stands to lose, set apart below the details. */
+  warning?: string;
+}
+
+function ButtonRow({
+  action,
+  caption,
+  destructive = false,
+  details = '',
+  disabled,
+  label,
+  onClick,
+  warning,
+}: ButtonRowProps) {
+  const id = useId();
+  const describedBy = [
+    caption && `${id}-caption`,
+    details && `${id}-details`,
+  ].filter(Boolean);
+  const tooltip = (
+    <>
+      {details}
+      {warning && (
+        <Box component="span" sx={{ display: 'block', mt: 1 }}>
+          <strong>Warning:</strong> {warning}
+        </Box>
+      )}
+    </>
+  );
+  const button = (
+    <Button
+      aria-describedby={describedBy.join(' ') || undefined}
+      aria-labelledby={`${id}-action ${id}-label`}
+      disabled={disabled}
+      disableRipple
+      onClick={onClick}
+      size="small"
+      sx={{
+        backgroundColor: (t) => alpha(t.palette.text.primary, 0.08),
+        borderRadius: '6px',
+        color: (t) => {
+          if (!destructive) return t.palette.text.primary;
+          // error.main is too low-contrast at this size on the button.
+          return t.palette.mode === 'dark'
+            ? t.palette.error.light
+            : t.palette.error.dark;
+        },
+        flexShrink: 0,
+        fontSize: '12px',
+        fontWeight: 500,
+        lineHeight: '16px',
+        minWidth: 72,
+        px: 1.25,
+        py: 0.5,
+        '&:hover': {
+          backgroundColor: (t) => alpha(t.palette.text.primary, 0.16),
+        },
+        '&.Mui-focusVisible': focusRing,
+      }}
+    >
+      <span id={`${id}-action`}>{action}</span>
+    </Button>
+  );
+  return (
+    <SettingRow
+      caption={caption}
+      captionId={`${id}-caption`}
+      label={label}
+      labelId={`${id}-label`}
+    >
+      {/* Always present, so screen readers get it without the tooltip open. */}
+      {details && (
+        <span hidden id={`${id}-details`}>
+          {tooltip}
+        </span>
+      )}
+      {details && !disabled ? (
+        <Tooltip describeChild placement="right" title={tooltip}>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
+    </SettingRow>
+  );
+}
+
+interface SwitchRowProps {
+  caption?: React.ReactNode;
+  checked: boolean;
+  label: string;
+  onChange: () => void;
+  testId: string;
+}
+
+function SwitchRow({
+  caption,
+  checked,
+  label,
+  onChange,
+  testId,
+}: SwitchRowProps) {
+  const id = useId();
+  return (
+    <SettingRow
+      caption={caption}
+      captionId={`${id}-caption`}
+      isLabel
+      label={label}
+      labelId={`${id}-label`}
+    >
+      <Switch
+        checked={checked}
+        data-testid={testId}
+        onChange={onChange}
+        size="small"
+        slotProps={{
+          input: {
+            'aria-describedby': caption ? `${id}-caption` : undefined,
+            'aria-labelledby': `${id}-label`,
+          },
+        }}
+        sx={{
+          borderRadius: '12px',
+          flexShrink: 0,
+          mr: -0.5,
+          '&:has(:focus-visible)': focusRing,
+        }}
+      />
+    </SettingRow>
+  );
+}
+
+/**
+ * A path on one line. The middle gives way first, so the folder's own name
+ * stays readable.
+ */
+function FolderPath({ path }: { path: string }) {
+  const split = path.replace(/\/+$/, '').lastIndexOf('/');
+  const clip = {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  } as const;
+  return (
+    <Box component="span" sx={{ display: 'flex' }} title={path}>
+      <Box component="span" sx={clip}>
+        {path.slice(0, split)}
+      </Box>
+      <Box component="span" sx={{ ...clip, flexShrink: 0, maxWidth: '100%' }}>
+        {path.slice(split)}
+      </Box>
+    </Box>
+  );
+}
+
+interface FolderChangeSummaryProps {
+  from: string;
+  playlistCount: number;
+  plays: number;
+  to: string;
+}
+
+/** What switching folders does, in this library's own numbers. */
+function FolderChangeSummary({
+  from,
+  playlistCount,
+  plays,
+  to,
+}: FolderChangeSummaryProps) {
+  const losses = [
+    plays > 0 &&
+      `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'} will reset to zero`,
+    playlistCount > 0 &&
+      `${playlistCount.toLocaleString()} ${playlistCount === 1 ? 'playlist' : 'playlists'} will be emptied`,
+  ].filter(Boolean);
+  return (
+    <>
+      hihat will replace your current library with the songs in the new folder.
+      <Box
+        component="dl"
+        sx={{
+          columnGap: 1.5,
+          display: 'grid',
+          gridTemplateColumns: 'auto 1fr',
+          my: 2,
+          rowGap: 0.5,
+          '& dd': { color: 'text.primary', m: 0, overflowWrap: 'anywhere' },
+        }}
+      >
+        {from && (
+          <>
+            <dt>From</dt>
+            <dd>{from}</dd>
+          </>
+        )}
+        <dt>To</dt>
+        <dd>{to}</dd>
+      </Box>
+      {losses.length > 0 && (
+        <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+          {losses.join(' and ')}.{' '}
+        </Box>
+      )}
+      Your music files won’t be touched.
+    </>
+  );
+}
 
 // Define the props for the Settings component
 interface SettingsProps {
@@ -48,6 +400,12 @@ export default function Settings({ onClose }: SettingsProps) {
   const theme = settings?.theme ?? 'dark';
   const columns = settings?.columns ?? DEFAULT_COLUMNS;
   const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  const tracks = useTracks().data?.tracks;
+  const plays = tracks?.reduce((sum, track) => sum + track.playCount, 0) ?? 0;
+  const playlistCount =
+    usePlaylists().data?.filter(
+      (playlist) => !playlist.isSmart && playlist.trackIds.length > 0,
+    ).length ?? 0;
   const updateSettings = useUpdateSettings();
   const resetDatabaseMutation = useResetDatabase();
 
@@ -63,10 +421,12 @@ export default function Settings({ onClose }: SettingsProps) {
   // ui store stuff
   const showNotification = useUIStore((state) => state.showNotification);
 
+  // The header only separates itself from the list once rows pass under it.
+  const [scrolled, setScrolled] = useState(false);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [pathDialogOpen, setPathDialogOpen] = useState(false);
-  // Reference to store the original path for restoration if canceled
-  const originalPathRef = useRef('');
+  // Folder waiting to be confirmed. Nothing is saved until it is.
+  const [newLibraryPath, setNewLibraryPath] = useState('');
 
   const handleThemeChange = () => {
     const newTheme = theme === 'light' ? 'dark' : 'light';
@@ -155,9 +515,20 @@ export default function Settings({ onClose }: SettingsProps) {
     }
   };
 
+  const applyLibraryPath = async (nextPath: string) => {
+    try {
+      await updateSettings.mutateAsync({ libraryPath: nextPath });
+    } catch (error) {
+      console.error('Error saving music folder:', error);
+      return;
+    }
+    // Clears the old library and scans the new folder as one background
+    // task. The current library stays on screen until the new one is ready.
+    startRescan(nextPath, { replaceExisting: true });
+  };
+
   const handleSelectLibraryPath = async () => {
     if (taskRunning) return;
-    originalPathRef.current = libraryPath;
     try {
       const result = await window.electron.dialog.selectDirectory();
       if ('error' in result) {
@@ -165,43 +536,33 @@ export default function Settings({ onClose }: SettingsProps) {
         return;
       }
 
-      const newLibraryPath =
-        !result.canceled && result.filePaths.length > 0
-          ? result.filePaths[0]
-          : originalPathRef.current;
+      // Confirming a change rebuilds the library from scratch, so never ask
+      // unless a different folder was actually picked.
+      const picked = result.canceled ? undefined : result.filePaths[0];
+      if (!picked || picked === libraryPath) return;
 
-      // Check if the library path exists
-      const pathExists =
-        await window.electron.fileSystem.fileExists(newLibraryPath);
-
-      if (!pathExists) {
-        showNotification('The specified library path does not exist', 'error');
-        updateSettings.mutate({ libraryPath: originalPathRef.current });
+      if (!(await window.electron.fileSystem.fileExists(picked))) {
+        showNotification('That folder no longer exists', 'error');
         return;
       }
 
-      updateSettings.mutate({ libraryPath: newLibraryPath });
+      // With no songs yet there is nothing to lose, so nothing to confirm.
+      if (tracks?.length === 0) {
+        await applyLibraryPath(picked);
+        return;
+      }
+
+      setNewLibraryPath(picked);
       setPathDialogOpen(true);
     } catch (error) {
-      console.error('Error validating library path:', error);
-      showNotification('Error validating library path', 'error');
+      console.error('Error choosing music folder:', error);
+      showNotification('Could not open that folder', 'error');
     }
   };
 
-  // Confirming a music folder change clears the old library and scans
-  // the new folder as one background task. The current library stays on
-  // screen until the new one is ready.
   const handleConfirmPathChange = () => {
     setPathDialogOpen(false);
-    showNotification('Library path saved successfully', 'success');
-    startRescan(libraryPath, { replaceExisting: true });
-  };
-
-  // New function to handle cancellation of library path change
-  const handleCancelPathChange = () => {
-    setPathDialogOpen(false);
-    // Revert to the original path
-    updateSettings.mutate({ libraryPath: originalPathRef.current });
+    applyLibraryPath(newLibraryPath);
   };
 
   const handleResetDatabase = async () => {
@@ -239,11 +600,11 @@ export default function Settings({ onClose }: SettingsProps) {
     setResetDialogOpen(false);
   };
 
-  const busyCaption = taskRunning && (
+  const busyNote = taskRunning && (
     <Typography
-      color="text.secondary"
       data-testid="settings-task-locked"
-      sx={{ display: 'block', fontSize: '0.75rem', fontStyle: 'italic' }}
+      // Shorter than the heading, so its arrival never shifts the rows.
+      sx={{ color: 'text.secondary', fontSize: '12px', lineHeight: '12px' }}
     >
       Available when the current{' '}
       {runningKind ? TASK_LABELS[runningKind] : 'task'} finishes.
@@ -253,31 +614,37 @@ export default function Settings({ onClose }: SettingsProps) {
   return (
     <Box
       data-testid="settings-view"
+      onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
       sx={{ height: '100%', width: '100%', overflow: 'auto' }}
     >
-      {/* Settings Header */}
       <Box
         sx={{
-          display: 'flex',
           alignItems: 'center',
+          backgroundColor: 'sheet',
+          borderBottom: '1px solid',
+          borderColor: scrolled ? 'divider' : 'transparent',
+          display: 'flex',
           justifyContent: 'space-between',
-          px: 2,
-          py: 0.5,
-          // Match the library/playlist top toolbar height (.vt-toolbar
-          // min-height: 44px in virtualTable.css) so the Settings header
-          // lines up with every other header in the app.
-          minHeight: 69.5,
-          borderBottom: (t) => `1px solid ${t.palette.divider}`,
+          minHeight: 56,
+          // Title and close button frame the groups' outer edges; section
+          // headings indent to line up with the rows inside them.
+          pl: 2,
           position: 'sticky',
+          pr: 0.875,
           top: 0,
-          backgroundColor: (t) => t.palette.background.paper,
-          zIndex: 1,
+          transition: `border-color ${duration.fast}`,
           WebkitAppRegion: 'drag',
+          zIndex: 1,
         }}
       >
         <Typography
-          color="text.primary"
-          sx={{ userSelect: 'none' }}
+          id="settings-title"
+          sx={{
+            fontSize: '22px',
+            fontWeight: 700,
+            letterSpacing: '-0.015em',
+            userSelect: 'none',
+          }}
           variant="h2"
         >
           Settings
@@ -289,316 +656,135 @@ export default function Settings({ onClose }: SettingsProps) {
           size="small"
           sx={{ ...mutedIconButtonSx, WebkitAppRegion: 'no-drag' }}
         >
-          <CloseIcon />
+          <CloseIcon sx={{ fontSize: 20 }} />
         </IconButton>
       </Box>
 
-      <Paper elevation={1} sx={{ WebkitAppRegion: 'no-drag', p: 2 }}>
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Music Folder
-          </Typography>
-          <Typography
-            color="text.secondary"
-            sx={{ display: 'block', mb: 2 }}
-            variant="caption"
-          >
-            The folder on your computer where your music files live. hihat scans
-            this folder and all its subfolders.
-          </Typography>
-          <FormControl fullWidth sx={{ mt: 1 }}>
-            <TextField
-              disabled={taskRunning}
-              label="Folder"
-              onChange={handleSelectLibraryPath}
-              slotProps={{
-                input: {
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        aria-label="Choose music folder"
-                        disabled={taskRunning}
-                        edge="end"
-                        onClick={handleSelectLibraryPath}
-                      >
-                        <FolderIcon />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-              }}
-              value={libraryPath}
-            />
-          </FormControl>
-          {busyCaption && <Box sx={{ mt: 1 }}>{busyCaption}</Box>}
-        </Paper>
+      <Box sx={{ pb: 2, pt: 1.5, px: 2, WebkitAppRegion: 'no-drag' }}>
+        <Section note={busyNote} title="Library">
+          <ButtonRow
+            action={libraryPath ? 'Change' : 'Choose'}
+            caption={
+              libraryPath ? (
+                <FolderPath path={libraryPath} />
+              ) : (
+                'Where your music files live'
+              )
+            }
+            details="The folder on your computer where your music files live. hihat scans this folder and all its subfolders."
+            disabled={taskRunning}
+            label="Music Folder"
+            onClick={handleSelectLibraryPath}
+            warning={
+              libraryPath
+                ? 'Changing this replaces your current library with the songs in the new folder. Play counts reset to zero and your playlists will be emptied. Your music files aren’t touched.'
+                : undefined
+            }
+          />
+          <ButtonRow
+            action={runningKind === 'import' ? 'Importing…' : 'Add'}
+            details="Copies songs or folders into your music folder. The originals stay where they are, and duplicates are skipped."
+            disabled={!libraryPath || taskRunning}
+            label="Add Songs"
+            onClick={handleAddSongs}
+          />
+          <ButtonRow
+            action={runningKind === 'scan' ? 'Scanning…' : 'Rescan'}
+            details="Checks your music folder for new, changed, and removed files."
+            disabled={!libraryPath || taskRunning}
+            label="Rescan Library"
+            onClick={handleRescanLibrary}
+          />
+          <ButtonRow
+            action={runningKind === 'backup' ? 'Backing Up…' : 'Back Up'}
+            caption="Mirrors your library, including removals"
+            details="Copies new and changed songs to the folder or drive you pick. Songs you’ve removed from your library move to a .hihat-trash folder there until your next backup."
+            disabled={!libraryPath || taskRunning}
+            label="Backup Library"
+            onClick={handleBackupLibrary}
+          />
+        </Section>
 
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Import Music
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Typography
-              color="text.secondary"
-              sx={{ display: 'block', fontSize: '0.75rem' }}
-            >
-              Add new songs or entire folders to your library. Files are copied
-              into your Music Folder, so the originals stay right where they
-              are. Duplicates are skipped automatically.
-            </Typography>
-            <Button
-              color="primary"
-              disabled={!libraryPath || taskRunning}
-              fullWidth
-              onClick={handleAddSongs}
-              startIcon={<AddIcon />}
-              variant="contained"
-            >
-              {runningKind === 'import' ? 'Importing…' : 'Add Songs'}
-            </Button>
+        <Section title="Display">
+          <SwitchRow
+            checked={theme === 'dark'}
+            label="Dark Theme"
+            onChange={handleThemeChange}
+            testId="theme-toggle"
+          />
+          <SwitchRow
+            caption="Keeps multi-artist albums together"
+            checked={sortArtistByAlbumArtist}
+            label="Sort Artist by Album Artist"
+            onChange={handleSortArtistByAlbumArtistChange}
+            testId="sort-artist-by-album-artist-toggle"
+          />
+        </Section>
+
+        <Section title="Columns">
+          <Box
+            sx={{
+              columnGap: 1,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, auto)',
+              justifyContent: 'space-between',
+              // The checkbox glyph has built-in padding; line up its edge.
+              ml: '-2px',
+              py: 0.5,
+            }}
+          >
+            {COLUMN_OPTIONS.map(({ key, label }) => (
+              <FormControlLabel
+                key={key}
+                control={
+                  <Checkbox
+                    checked={columns[key]}
+                    disableRipple
+                    onChange={() => handleColumnVisibilityChange(key)}
+                    size="small"
+                    sx={{
+                      borderRadius: '4px',
+                      p: 0,
+                      '& .MuiSvgIcon-root': { fontSize: 18 },
+                      '&.Mui-focusVisible': focusRing,
+                    }}
+                  />
+                }
+                label={label}
+                slotProps={{ typography: { sx: { fontSize: '13px' } } }}
+                sx={{ gap: 0.75, height: 28, m: 0 }}
+              />
+            ))}
           </Box>
-        </Paper>
+        </Section>
 
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Rescan Library
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Typography
-              color="text.secondary"
-              sx={{ display: 'block', fontSize: '0.75rem' }}
-            >
-              Check your music folder for any new, changed, or removed files and
-              update your library to match.
-            </Typography>
-            <Button
-              color="primary"
-              disabled={!libraryPath || taskRunning}
-              fullWidth
-              onClick={handleRescanLibrary}
-              startIcon={<RefreshIcon />}
-              variant="contained"
-            >
-              {runningKind === 'scan' ? 'Scanning…' : 'Rescan Library'}
-            </Button>
-          </Box>
-        </Paper>
+        <Section note={busyNote} title="Advanced">
+          <ButtonRow
+            action="Reset"
+            caption="Clears play counts, playlists, and settings. Your music files are never touched."
+            destructive
+            disabled={taskRunning}
+            label="Reset Database"
+            onClick={handleResetDatabase}
+          />
+        </Section>
+      </Box>
 
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Backup Library
-          </Typography>
-          <Typography
-            color="text.secondary"
-            sx={{ display: 'block', mb: 2 }}
-            variant="caption"
-          >
-            Keep a copy of your music library on an external drive or in another
-            folder. Each backup copies only new and changed songs. Songs you
-            removed from your library are removed from the backup too.
-            <br />
-            <br />
-            Removed songs are kept in a{' '}
-            <span style={{ fontFamily: 'monospace' }}>.hihat-trash</span> folder
-            in the backup until your next backup.
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Button
-              color="primary"
-              disabled={!libraryPath || taskRunning}
-              onClick={handleBackupLibrary}
-              startIcon={<BackupIcon />}
-              variant="contained"
-            >
-              {runningKind === 'backup' ? 'Backing Up…' : 'Backup Library'}
-            </Button>
-          </Box>
-        </Paper>
-
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Appearance
-          </Typography>
-          <Typography
-            color="text.secondary"
-            sx={{ display: 'block', mb: 2 }}
-            variant="caption"
-          >
-            Switch between dark and light themes. Dark is easier on the eyes,
-            and the light has an iTunes feel.
-          </Typography>
-
-          <FormGroup>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={theme === 'dark'}
-                  data-testid="theme-toggle"
-                  onChange={handleThemeChange}
-                />
-              }
-              label="Dark Theme"
-            />
-          </FormGroup>
-        </Paper>
-
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Sorting
-          </Typography>
-          <Typography
-            color="text.secondary"
-            sx={{ display: 'block', mb: 2 }}
-            variant="caption"
-          >
-            This causes the Artist column to sort itself by Album Artist
-            instead. This keeps multi-artist songs in their original
-            album&apos;s order, instead of grouping them at the end of the
-            album.
-          </Typography>
-          <FormGroup>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={sortArtistByAlbumArtist}
-                  data-testid="sort-artist-by-album-artist-toggle"
-                  onChange={handleSortArtistByAlbumArtistChange}
-                />
-              }
-              label="Sort Artist by Album Artist"
-            />
-          </FormGroup>
-        </Paper>
-
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Column Visibility
-          </Typography>
-          <Typography
-            color="text.secondary"
-            sx={{ display: 'block', mb: 2 }}
-            variant="caption"
-          >
-            Choose which columns appear in your library and playlist tables. You
-            can also right-click any column header to toggle visibility.
-          </Typography>
-          <FormGroup>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.title}
-                  onChange={() => handleColumnVisibilityChange('title')}
-                />
-              }
-              label="Title"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.artist}
-                  onChange={() => handleColumnVisibilityChange('artist')}
-                />
-              }
-              label="Artist"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.album}
-                  onChange={() => handleColumnVisibilityChange('album')}
-                />
-              }
-              label="Album"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.albumArtist}
-                  onChange={() => handleColumnVisibilityChange('albumArtist')}
-                />
-              }
-              label="Album Artist"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.genre}
-                  onChange={() => handleColumnVisibilityChange('genre')}
-                />
-              }
-              label="Genre"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.duration}
-                  onChange={() => handleColumnVisibilityChange('duration')}
-                />
-              }
-              label="Time"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.playCount}
-                  onChange={() => handleColumnVisibilityChange('playCount')}
-                />
-              }
-              label="Play Count"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.dateAdded}
-                  onChange={() => handleColumnVisibilityChange('dateAdded')}
-                />
-              }
-              label="Date Added"
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={columns.lastPlayed}
-                  onChange={() => handleColumnVisibilityChange('lastPlayed')}
-                />
-              }
-              label="Last Played"
-            />
-          </FormGroup>
-        </Paper>
-
-        <Paper elevation={2} sx={{ p: 2, mb: 2 }}>
-          <Typography gutterBottom variant="h3">
-            Reset
-          </Typography>
-          <Box sx={{ mt: 2 }}>
-            <Button
-              color="error"
-              disabled={taskRunning}
-              onClick={handleResetDatabase}
-              startIcon={<WarningIcon />}
-              sx={{ mb: 2 }}
-              variant="contained"
-            >
-              Reset Database
-            </Button>
-            <Typography color="text.secondary" variant="body2">
-              Start fresh by clearing your hihat database — play counts,
-              playlists, and settings will be removed. Your actual music files
-              are never touched.
-            </Typography>
-            {busyCaption && <Box sx={{ mt: 1 }}>{busyCaption}</Box>}
-          </Box>
-        </Paper>
-      </Paper>
-
-      {/* Library path confirmation dialog */}
+      {/* Music folder change confirmation dialog */}
       <ConfirmationDialog
         cancelText="Cancel"
-        confirmButtonColor="primary"
-        confirmText="Scan New Folder"
-        message="Switching your music folder will clear your current library and scan the new location. This may take a few minutes for large collections. Your play counts and playlists will be kept."
-        onCancel={handleCancelPathChange}
+        confirmButtonColor="error"
+        confirmText="Replace Library"
+        focusCancel
+        message={
+          <FolderChangeSummary
+            from={libraryPath}
+            playlistCount={playlistCount}
+            plays={plays}
+            to={newLibraryPath}
+          />
+        }
+        onCancel={() => setPathDialogOpen(false)}
         onConfirm={handleConfirmPathChange}
         open={pathDialogOpen}
         title="Change Music Folder"

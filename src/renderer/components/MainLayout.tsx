@@ -160,12 +160,16 @@ export default function MainLayout() {
         anchor="left"
         onClose={() => setSettingsOpen(false)}
         open={settingsOpen}
+        slotProps={{ paper: { 'aria-labelledby': 'settings-title' } }}
         sx={{
           '& .MuiDrawer-paper': {
             width: 'min(380px, calc(100vw - 60px))',
             boxSizing: 'border-box',
             borderRight: '1px solid',
             borderColor: (t) => t.palette.divider,
+            // Use our own elevation colors instead of MUI's dark mode tint.
+            backgroundColor: 'sheet',
+            backgroundImage: 'none',
             WebkitAppRegion: 'no-drag',
           },
         }}
