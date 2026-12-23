@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   Box,
   Button,
@@ -16,8 +16,10 @@ import useLibraryTaskStore, {
   selectTaskRunning,
 } from '../stores/libraryTaskStore';
 import {
+  usePlaylists,
   useResetDatabase,
   useSettings,
+  useTracks,
   useUpdateSettings,
   getSettingsSnapshot,
   DEFAULT_COLUMNS,
@@ -332,6 +334,59 @@ function FolderPath({ path }: { path: string }) {
   );
 }
 
+interface FolderChangeSummaryProps {
+  from: string;
+  playlistCount: number;
+  plays: number;
+  to: string;
+}
+
+/** What switching folders does, in this library's own numbers. */
+function FolderChangeSummary({
+  from,
+  playlistCount,
+  plays,
+  to,
+}: FolderChangeSummaryProps) {
+  const losses = [
+    plays > 0 &&
+      `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'} will reset to zero`,
+    playlistCount > 0 &&
+      `${playlistCount.toLocaleString()} ${playlistCount === 1 ? 'playlist' : 'playlists'} will be emptied`,
+  ].filter(Boolean);
+  return (
+    <>
+      hihat will replace your current library with the songs in the new folder.
+      <Box
+        component="dl"
+        sx={{
+          columnGap: 1.5,
+          display: 'grid',
+          gridTemplateColumns: 'auto 1fr',
+          my: 2,
+          rowGap: 0.5,
+          '& dd': { color: 'text.primary', m: 0, overflowWrap: 'anywhere' },
+        }}
+      >
+        {from && (
+          <>
+            <dt>From</dt>
+            <dd>{from}</dd>
+          </>
+        )}
+        <dt>To</dt>
+        <dd>{to}</dd>
+      </Box>
+      {losses.length > 0 && (
+        <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+          {losses.join(' and ')}.{' '}
+        </Box>
+      )}
+      Your music files won’t be touched.
+    </>
+  );
+}
+
 // Define the props for the Settings component
 interface SettingsProps {
   onClose: () => void;
@@ -345,6 +400,12 @@ export default function Settings({ onClose }: SettingsProps) {
   const theme = settings?.theme ?? 'dark';
   const columns = settings?.columns ?? DEFAULT_COLUMNS;
   const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  const tracks = useTracks().data?.tracks;
+  const plays = tracks?.reduce((sum, track) => sum + track.playCount, 0) ?? 0;
+  const playlistCount =
+    usePlaylists().data?.filter(
+      (playlist) => !playlist.isSmart && playlist.trackIds.length > 0,
+    ).length ?? 0;
   const updateSettings = useUpdateSettings();
   const resetDatabaseMutation = useResetDatabase();
 
@@ -364,8 +425,8 @@ export default function Settings({ onClose }: SettingsProps) {
   const [scrolled, setScrolled] = useState(false);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [pathDialogOpen, setPathDialogOpen] = useState(false);
-  // Reference to store the original path for restoration if canceled
-  const originalPathRef = useRef('');
+  // Folder waiting to be confirmed. Nothing is saved until it is.
+  const [newLibraryPath, setNewLibraryPath] = useState('');
 
   const handleThemeChange = () => {
     const newTheme = theme === 'light' ? 'dark' : 'light';
@@ -454,9 +515,20 @@ export default function Settings({ onClose }: SettingsProps) {
     }
   };
 
+  const applyLibraryPath = async (nextPath: string) => {
+    try {
+      await updateSettings.mutateAsync({ libraryPath: nextPath });
+    } catch (error) {
+      console.error('Error saving music folder:', error);
+      return;
+    }
+    // Clears the old library and scans the new folder as one background
+    // task. The current library stays on screen until the new one is ready.
+    startRescan(nextPath, { replaceExisting: true });
+  };
+
   const handleSelectLibraryPath = async () => {
     if (taskRunning) return;
-    originalPathRef.current = libraryPath;
     try {
       const result = await window.electron.dialog.selectDirectory();
       if ('error' in result) {
@@ -466,41 +538,31 @@ export default function Settings({ onClose }: SettingsProps) {
 
       // Confirming a change rebuilds the library from scratch, so never ask
       // unless a different folder was actually picked.
-      const newLibraryPath = result.canceled ? undefined : result.filePaths[0];
-      if (!newLibraryPath || newLibraryPath === libraryPath) return;
+      const picked = result.canceled ? undefined : result.filePaths[0];
+      if (!picked || picked === libraryPath) return;
 
-      // Check if the library path exists
-      const pathExists =
-        await window.electron.fileSystem.fileExists(newLibraryPath);
-
-      if (!pathExists) {
-        showNotification('The specified library path does not exist', 'error');
-        updateSettings.mutate({ libraryPath: originalPathRef.current });
+      if (!(await window.electron.fileSystem.fileExists(picked))) {
+        showNotification('That folder no longer exists', 'error');
         return;
       }
 
-      updateSettings.mutate({ libraryPath: newLibraryPath });
+      // With no songs yet there is nothing to lose, so nothing to confirm.
+      if (tracks?.length === 0) {
+        await applyLibraryPath(picked);
+        return;
+      }
+
+      setNewLibraryPath(picked);
       setPathDialogOpen(true);
     } catch (error) {
-      console.error('Error validating library path:', error);
-      showNotification('Error validating library path', 'error');
+      console.error('Error choosing music folder:', error);
+      showNotification('Could not open that folder', 'error');
     }
   };
 
-  // Confirming a music folder change clears the old library and scans
-  // the new folder as one background task. The current library stays on
-  // screen until the new one is ready.
   const handleConfirmPathChange = () => {
     setPathDialogOpen(false);
-    showNotification('Library path saved successfully', 'success');
-    startRescan(libraryPath, { replaceExisting: true });
-  };
-
-  // New function to handle cancellation of library path change
-  const handleCancelPathChange = () => {
-    setPathDialogOpen(false);
-    // Revert to the original path
-    updateSettings.mutate({ libraryPath: originalPathRef.current });
+    applyLibraryPath(newLibraryPath);
   };
 
   const handleResetDatabase = async () => {
@@ -708,13 +770,21 @@ export default function Settings({ onClose }: SettingsProps) {
         </Section>
       </Box>
 
-      {/* Library path confirmation dialog */}
+      {/* Music folder change confirmation dialog */}
       <ConfirmationDialog
         cancelText="Cancel"
-        confirmButtonColor="primary"
-        confirmText="Scan New Folder"
-        message="Switching your music folder will clear your current library and scan the new location. This may take a few minutes for large collections. Play counts will reset to zero and your playlists will be emptied. Your music files won’t be touched."
-        onCancel={handleCancelPathChange}
+        confirmButtonColor="error"
+        confirmText="Replace Library"
+        focusCancel
+        message={
+          <FolderChangeSummary
+            from={libraryPath}
+            playlistCount={playlistCount}
+            plays={plays}
+            to={newLibraryPath}
+          />
+        }
+        onCancel={() => setPathDialogOpen(false)}
         onConfirm={handleConfirmPathChange}
         open={pathDialogOpen}
         title="Change Music Folder"

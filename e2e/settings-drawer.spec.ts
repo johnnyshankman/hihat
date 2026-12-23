@@ -88,8 +88,23 @@ test.describe('Settings drawer', () => {
       await TestHelpers.stubOpenDialog(app, [os.tmpdir()]);
       await page.getByRole('button', { name: 'Change Music Folder' }).click();
       await expect(confirm).toBeVisible();
-      await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toContainText(os.tmpdir());
+      await expect(confirm).toContainText(/plays will reset to zero/);
+      await settleTransitions(page);
+      await TestHelpers.takeScreenshot(page, 'settings-change-folder');
+
+      // Nothing is saved while the question is open, and a stray Enter
+      // lands on Cancel.
+      const savedPath = () =>
+        page.evaluate(() =>
+          (window as any).electron.settings
+            .get()
+            .then((s: { libraryPath: string }) => s.libraryPath),
+        );
+      expect(await savedPath()).toBe(TestHelpers.testSongsPath());
+      await page.keyboard.press('Enter');
       await expect(confirm).toHaveCount(0);
+      expect(await savedPath()).toBe(TestHelpers.testSongsPath());
     } finally {
       await TestHelpers.closeApp(app);
     }

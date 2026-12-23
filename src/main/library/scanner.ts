@@ -1029,8 +1029,10 @@ export async function scanLibrary(
       }
     }
 
-    // Delete replaced files - process file deletions in parallel
-    const fileDeletionPromises = filesToDelete.map(async (filePath) => {
+    // Delete replaced files - process file deletions in parallel. Never when
+    // switching folders: the user is told their music files won't be touched.
+    const replacedFiles = options.replaceExisting ? [] : filesToDelete;
+    const fileDeletionPromises = replacedFiles.map(async (filePath) => {
       try {
         const fileExists = await exists(filePath);
         if (fileExists) {
