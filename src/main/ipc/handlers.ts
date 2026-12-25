@@ -40,7 +40,7 @@ import {
   getTracksSnapshot,
   runExclusive,
 } from '../library/libraryTask';
-import { writeMetadataToFile } from '../library/tagWriter';
+import { writeAlbumArtToFile, writeMetadataToFile } from '../library/tagWriter';
 import { assertHttpUrl, assertTrustedSender } from './validateSender';
 
 /**
@@ -191,6 +191,56 @@ export const trackHandlers = {
       };
     }
   }) as IPCHandler<'tracks:updateMetadata'>,
+
+  'tracks:updateAlbumMetadata': (async ({ trackIds, metadata }) => {
+    const failures: Array<{ filePath: string; message: string }> = [];
+    let updatedCount = 0;
+    await Promise.all(
+      trackIds.map(async (id) => {
+        const track = db.getTrackById(id);
+        if (!track) {
+          failures.push({ filePath: id, message: 'Track not found' });
+          return;
+        }
+        try {
+          const updatedTrack = { ...track, ...metadata };
+          db.updateTrack(updatedTrack);
+          const result = await writeMetadataToFile(track.filePath, {
+            title: track.title,
+            artist: track.artist,
+            album: metadata.album,
+            albumArtist: metadata.albumArtist,
+            genre: metadata.genre,
+            trackNumber: track.trackNumber,
+            totalTracks: track.totalTracks,
+            discNumber: track.discNumber,
+            totalDiscs: track.totalDiscs,
+            year: metadata.year,
+            bpm: track.bpm,
+            composer: track.composer,
+            comment: track.comment,
+          });
+          if (!result.success)
+            failures.push({
+              filePath: track.filePath,
+              message: result.message ?? 'Failed to write tags',
+            });
+          updatedCount += 1;
+        } catch (error) {
+          failures.push({
+            filePath: track.filePath,
+            message: (error as Error).message,
+          });
+        }
+      }),
+    );
+    return {
+      success: failures.length === 0,
+      updatedCount,
+      failedCount: failures.length,
+      failures,
+    };
+  }) as IPCHandler<'tracks:updateAlbumMetadata'>,
 };
 
 /**
@@ -476,6 +526,18 @@ export const dialogHandlers = {
       return { error: (error as Error).message || 'Unknown error' };
     }
   }) as IPCHandler<'dialog:select-files'>,
+
+  'dialog:select-image': (async (_args, event) => {
+    try {
+      return await showOpenDialogFor(event, {
+        filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png'] }],
+        properties: ['openFile'],
+      });
+    } catch (error: unknown) {
+      console.error('Error showing image selection dialog:', error);
+      return { error: (error as Error).message || 'Unknown error' };
+    }
+  }) as IPCHandler<'dialog:select-image'>,
 };
 
 /**
@@ -706,6 +768,29 @@ export const fileSystemHandlers = {
  */
 export const ipcHandlers = {
   ...trackHandlers,
+  'albumArt:setForTracks': (async ({ trackIds, imagePath }) => {
+    const results = await Promise.all(
+      trackIds.map(async (id) => {
+        const track = db.getTrackById(id);
+        if (!track)
+          return { filePath: id, success: false, message: 'Track not found' };
+        const result = await writeAlbumArtToFile(track.filePath, imagePath);
+        return { filePath: track.filePath, ...result };
+      }),
+    );
+    const failures = results
+      .filter((result) => !result.success)
+      .map(({ filePath, message }) => ({
+        filePath,
+        message: message ?? 'Failed to write artwork',
+      }));
+    return {
+      success: failures.length === 0,
+      updatedCount: results.length - failures.length,
+      failedCount: failures.length,
+      failures,
+    };
+  }) as IPCHandler<'albumArt:setForTracks'>,
   ...playlistHandlers,
   ...settingsHandlers,
   ...libraryHandlers,

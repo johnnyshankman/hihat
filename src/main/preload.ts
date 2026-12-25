@@ -356,6 +356,16 @@ const electronHandler = {
       return ipcRenderer.invoke('tracks:updateMetadata', { id, metadata });
     },
 
+    updateAlbumMetadata(
+      trackIds: string[],
+      metadata: IPCRequests['tracks:updateAlbumMetadata']['metadata'],
+    ) {
+      return ipcRenderer.invoke('tracks:updateAlbumMetadata', {
+        trackIds,
+        metadata,
+      });
+    },
+
     /**
      * Delete a track from the library
      * @param id - ID of the track to delete
@@ -451,6 +461,9 @@ const electronHandler = {
      */
     selectFiles() {
       return ipcRenderer.invoke('dialog:select-files');
+    },
+    selectImage() {
+      return ipcRenderer.invoke('dialog:select-image');
     },
   },
 
@@ -818,6 +831,12 @@ const electronHandler = {
      */
     get(filePath: string) {
       return ipcRenderer.invoke('albumArt:get', filePath);
+    },
+    setForTracks(trackIds: string[], imagePath: string | null) {
+      return ipcRenderer.invoke('albumArt:setForTracks', {
+        trackIds,
+        imagePath,
+      });
     },
   },
 

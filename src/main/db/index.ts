@@ -317,6 +317,11 @@ function runMigrations(): void {
 
     // Migration 12: sidebarWidth (px; null = default width).
     addColumnIfNotExists('settings', 'sidebarWidth', 'INTEGER');
+    addColumnIfNotExists(
+      'settings',
+      'libraryViewMode',
+      "TEXT NOT NULL DEFAULT 'table'",
+    );
   } catch (error) {
     console.error('Error running database migrations:', error);
   }
@@ -467,13 +472,14 @@ function initDefaultSettings(): void {
           sortArtistByAlbumArtist: true,
           selectedAudioOutputDeviceId: null,
           sidebarWidth: null,
+          libraryViewMode: 'table',
         };
 
         // Insert default settings
         db.prepare(
           `
-          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth, libraryViewMode)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         ).run(
           defaultSettings.id,
@@ -488,6 +494,7 @@ function initDefaultSettings(): void {
           defaultSettings.sortArtistByAlbumArtist ? 1 : 0,
           defaultSettings.selectedAudioOutputDeviceId,
           defaultSettings.sidebarWidth,
+          defaultSettings.libraryViewMode,
         );
       }
     } catch (error) {
@@ -525,13 +532,14 @@ function initDefaultSettings(): void {
         sortArtistByAlbumArtist: true,
         selectedAudioOutputDeviceId: null,
         sidebarWidth: null,
+        libraryViewMode: 'table',
       };
 
       // Insert default settings
       db.prepare(
         `
-        INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth, libraryViewMode)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       ).run(
         defaultSettings.id,
@@ -546,6 +554,7 @@ function initDefaultSettings(): void {
         defaultSettings.sortArtistByAlbumArtist ? 1 : 0,
         defaultSettings.selectedAudioOutputDeviceId,
         defaultSettings.sidebarWidth,
+        defaultSettings.libraryViewMode,
       );
     }
   } catch (outerError) {
@@ -1536,6 +1545,7 @@ interface RawSettingsRow {
   sortArtistByAlbumArtist: number | null;
   selectedAudioOutputDeviceId: string | null;
   sidebarWidth: number | null;
+  libraryViewMode: string | null;
 }
 
 /**
@@ -1603,6 +1613,7 @@ function parseSettingsRow(raw: RawSettingsRow): Settings {
     selectedAudioOutputDeviceId: raw.selectedAudioOutputDeviceId || null,
     // null covers pre-migration rows; the renderer clamps the value.
     sidebarWidth: sanitizeSidebarWidth(raw.sidebarWidth),
+    libraryViewMode: raw.libraryViewMode === 'albums' ? 'albums' : 'table',
   };
 }
 
@@ -1637,6 +1648,7 @@ export function getSettings(): Settings {
         sortArtistByAlbumArtist: true,
         selectedAudioOutputDeviceId: null,
         sidebarWidth: null,
+        libraryViewMode: 'table',
       };
     }
 
@@ -1683,6 +1695,7 @@ export function getSettings(): Settings {
       sortArtistByAlbumArtist: true,
       selectedAudioOutputDeviceId: null,
       sidebarWidth: null,
+      libraryViewMode: 'table',
     };
   }
 }
@@ -1711,7 +1724,8 @@ export function updateSettings(settings: Settings): boolean {
           columnOrder = ?,
           sortArtistByAlbumArtist = ?,
           selectedAudioOutputDeviceId = ?,
-          sidebarWidth = ?
+          sidebarWidth = ?,
+          libraryViewMode = ?
         WHERE id = ?
       `,
         )
@@ -1729,6 +1743,7 @@ export function updateSettings(settings: Settings): boolean {
           settings.sortArtistByAlbumArtist ? 1 : 0,
           settings.selectedAudioOutputDeviceId || null,
           sanitizeSidebarWidth(settings.sidebarWidth),
+          settings.libraryViewMode,
           settings.id,
         );
 

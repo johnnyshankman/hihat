@@ -121,6 +121,28 @@ export function useUpdateTrackMetadata() {
   });
 }
 
+export function useUpdateAlbumMetadata() {
+  const qc = useQueryClient();
+  type AlbumMetadataInput = {
+    trackIds: string[];
+    metadata: Parameters<typeof window.electron.tracks.updateAlbumMetadata>[1];
+  };
+  return useMutation({
+    mutationFn: (input: AlbumMetadataInput) =>
+      window.electron.tracks.updateAlbumMetadata(
+        input.trackIds,
+        input.metadata,
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.tracks }),
+    onError: (err) => {
+      console.error('Failed to update album metadata:', err);
+      useUIStore
+        .getState()
+        .showNotification('Failed to update album metadata', 'error');
+    },
+  });
+}
+
 export function useUpdatePlayCount() {
   const qc = useQueryClient();
   return useMutation({

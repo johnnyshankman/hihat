@@ -130,6 +130,8 @@ export type Channels =
   | 'tracks:add'
   | 'tracks:update'
   | 'tracks:updateMetadata'
+  | 'tracks:updateAlbumMetadata'
+  | 'albumArt:setForTracks'
   | 'tracks:updatePlayCount'
   | 'tracks:delete'
 
@@ -148,6 +150,7 @@ export type Channels =
   // Dialog operations
   | 'dialog:select-directory'
   | 'dialog:select-files'
+  | 'dialog:select-image'
 
   // App operations
   | 'app:restart'
@@ -250,6 +253,11 @@ export interface IPCRequests {
     id: string;
     metadata: MetadataToWrite;
   };
+  'tracks:updateAlbumMetadata': {
+    trackIds: string[];
+    metadata: Pick<MetadataToWrite, 'album' | 'albumArtist' | 'genre' | 'year'>;
+  };
+  'albumArt:setForTracks': { trackIds: string[]; imagePath: string | null };
   'tracks:updatePlayCount': { id: string; date: string };
   'tracks:delete': { id: string };
 
@@ -268,6 +276,7 @@ export interface IPCRequests {
   // Dialog operations
   'dialog:select-directory': void;
   'dialog:select-files': void;
+  'dialog:select-image': void;
 
   // App operations
   'app:restart': void;
@@ -394,6 +403,18 @@ export interface IPCResponses {
     fileWriteSuccess: boolean;
     message?: string;
   };
+  'tracks:updateAlbumMetadata': {
+    success: boolean;
+    updatedCount: number;
+    failedCount: number;
+    failures: Array<{ filePath: string; message: string }>;
+  };
+  'albumArt:setForTracks': {
+    success: boolean;
+    updatedCount: number;
+    failedCount: number;
+    failures: Array<{ filePath: string; message: string }>;
+  };
   'tracks:updatePlayCount': boolean;
   'tracks:delete': boolean;
 
@@ -414,6 +435,9 @@ export interface IPCResponses {
     | { canceled: boolean; filePaths: string[] }
     | { error: string };
   'dialog:select-files':
+    | { canceled: boolean; filePaths: string[] }
+    | { error: string };
+  'dialog:select-image':
     | { canceled: boolean; filePaths: string[] }
     | { error: string };
 
