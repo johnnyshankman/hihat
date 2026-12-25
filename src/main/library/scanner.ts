@@ -14,7 +14,12 @@ import { v4 as uuidv4 } from 'uuid';
 import * as db from '../db';
 import { Track } from '../../types/dbTypes';
 import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
-import { carryHistoryOver, getTrackKey, remapPlaylists } from './folderChange';
+import {
+  carryHistoryOver,
+  FoundTrack,
+  getTrackKey,
+  remapPlaylists,
+} from './folderChange';
 import {
   holdTracksSnapshot,
   isStopRequested,
@@ -247,6 +252,9 @@ function calculateAudioQuality(format: mm.IFormat, extension: string): number {
   return score;
 }
 
+/** A song to check duplicates against; has no id until it's saved. */
+type KnownTrack = FoundTrack & { id?: string };
+
 /**
  * Find duplicate tracks based on metadata
  * This is optimized to use a Map for O(1) lookups instead of O(n) search
@@ -256,8 +264,8 @@ function calculateAudioQuality(format: mm.IFormat, extension: string): number {
  */
 function findDuplicateTrack(
   trackData: Omit<Track, 'id'>,
-  trackMap: Map<string, Track>,
-): Track | null {
+  trackMap: Map<string, KnownTrack>,
+): KnownTrack | null {
   try {
     // Direct lookup in the map
     return trackMap.get(getTrackKey(trackData)) || null;
@@ -650,7 +658,7 @@ async function getFileState(filePath: string): Promise<FileState> {
 async function processFile(
   filePath: string,
   existingFilePaths: Set<string>,
-  trackMap: Map<string, Track>,
+  trackMap: Map<string, KnownTrack>,
   libraryPath: string,
   folderRoot: string | undefined,
   isImport: boolean,
@@ -714,7 +722,7 @@ async function processFile(
         oldPath: duplicate.filePath,
         qualityScore: newQuality,
       } as Omit<Track, 'id'> & {
-        replaceId: string;
+        replaceId?: string;
         oldPath: string;
         qualityScore: number;
       };
@@ -763,7 +771,7 @@ async function processFile(
 async function processBatch(
   fileBatch: string[],
   existingFilePaths: Set<string>,
-  trackMap: Map<string, Track>,
+  trackMap: Map<string, KnownTrack>,
   libraryPath: string,
   folderRoot: string | undefined,
   isImport: boolean,
@@ -903,6 +911,136 @@ async function addTracksInChunks(
   }
 }
 
+/** A better copy of a song took over; this is the one it replaced. */
+interface ReplacedTrack {
+  id: string;
+  filePath: string;
+}
+
+/**
+ * Read files in batches: each batch in parallel, one batch after another
+ * so each sees the songs found before it. Stops between batches when a
+ * stop is requested.
+ * @param files - Files to read
+ * @param options.trackMap - Songs known so far, to spot duplicates. The
+ *   caller adds each batch's songs to it
+ * @param options.getFolderRoot - Imported folder a file came from, if any
+ * @param onBatch - Called with each batch's songs, duplicates resolved
+ */
+async function processInBatches(
+  files: string[],
+  options: {
+    existingFilePaths: Set<string>;
+    trackMap: Map<string, KnownTrack>;
+    libraryPath: string;
+    isImport: boolean;
+    getFolderRoot?: (filePath: string) => string | undefined;
+    onFailed?: (filePath: string, error: unknown) => void;
+  },
+  onBatch: (tracks: FoundTrack[], replaced: ReplacedTrack[]) => Promise<void>,
+): Promise<void> {
+  const progress = createProgressReporter(files.length);
+  progress.flush();
+  const batchSize = Math.ceil(files.length / PARALLEL_PROCESSES);
+  debugLog(`Processing ${files.length} files in batches of ~${batchSize}`);
+
+  for (let i = 0; i < files.length; i += batchSize) {
+    throwIfStopRequested();
+    const batch = files.slice(i, i + batchSize);
+    // Files from different imported folders don't share a root.
+    const roots = new Set(batch.map((file) => options.getFolderRoot?.(file)));
+
+    // eslint-disable-next-line no-await-in-loop
+    const results = await processBatch(
+      batch,
+      options.existingFilePaths,
+      options.trackMap,
+      options.libraryPath,
+      roots.size === 1 ? [...roots][0] : undefined,
+      options.isImport,
+      progress.advance,
+      options.onFailed,
+    );
+
+    // Parallel processing can produce duplicates within the batch.
+    const replaced: ReplacedTrack[] = [];
+    const tracks = deduplicateBatchResults(results).map((result) => {
+      const { replaceId, oldPath, ...track } = result;
+      if (replaceId && oldPath) {
+        replaced.push({ id: replaceId, filePath: oldPath });
+      }
+      return track;
+    });
+    // eslint-disable-next-line no-await-in-loop
+    await onBatch(tracks, replaced);
+    // eslint-disable-next-line no-await-in-loop
+    await holdBatchForTests();
+  }
+  throwIfStopRequested();
+}
+
+/**
+ * Read files and add their songs to the library as they're found. When a
+ * better copy of a song turns up, the old one is removed along with its
+ * file, once everything has been read.
+ * @returns Number of tracks added
+ */
+async function addFilesToLibrary(
+  files: string[],
+  options: {
+    existingTracks: Track[];
+    libraryPath: string;
+    isImport: boolean;
+    getFolderRoot?: (filePath: string) => string | undefined;
+  },
+): Promise<number> {
+  const { existingTracks, ...batchOptions } = options;
+  const existingFilePaths = new Set(
+    existingTracks.map((track) => track.filePath),
+  );
+  const trackMap = createTrackMap(existingTracks);
+  const allReplaced: ReplacedTrack[] = [];
+  let tracksAdded = 0;
+
+  db.beginBatchMode();
+  try {
+    await processInBatches(
+      files,
+      { ...batchOptions, existingFilePaths, trackMap },
+      async (tracks, replaced) => {
+        allReplaced.push(...replaced);
+        replaced.forEach(({ filePath }) => existingFilePaths.delete(filePath));
+        if (tracks.length === 0) return;
+        await addTracksInChunks(tracks, existingFilePaths, trackMap);
+        tracksAdded += tracks.length;
+      },
+    );
+  } finally {
+    db.endBatchMode();
+  }
+
+  if (allReplaced.length > 0) {
+    db.beginBatchMode();
+    try {
+      allReplaced.forEach(({ id }) => db.deleteTrack(id));
+    } finally {
+      db.endBatchMode();
+    }
+  }
+
+  await Promise.all(
+    allReplaced.map(async ({ filePath }) => {
+      try {
+        if (await exists(filePath)) await unlink(filePath);
+      } catch (error) {
+        console.error(`Error deleting file ${filePath}:`, error);
+      }
+    }),
+  );
+
+  return tracksAdded;
+}
+
 /**
  * Scan a directory for music files and import them into the database
  * Optimized with parallel processing and batch operations
@@ -934,24 +1072,11 @@ export async function scanLibrary(
     // Get all music files in the directory, clearing out partial copies
     // left behind by an import that was interrupted.
     const files = await getMusicFiles(dirPath, true);
-    const totalFiles = files.length;
-    const progress = createProgressReporter(totalFiles);
-    progress.flush();
-
-    debugLog(`Found ${totalFiles} total music files to process`);
-
     // Get existing tracks to avoid duplicates
     const existingTracks = db.getAllTracks();
-    const existingFilePaths = new Set(
-      existingTracks.map((track) => track.filePath),
-    );
-
     debugLog(
       `Retrieved ${existingTracks.length} existing tracks from database`,
     );
-
-    // Create an efficient lookup map for duplicate detection
-    const trackMap = createTrackMap(existingTracks);
 
     // Get the library path from settings
     const settings = db.getSettings();
@@ -968,108 +1093,11 @@ export async function scanLibrary(
     // Ensure the library path exists
     await ensureDirectoryExists(libraryPath);
 
-    // Divide files into batches for parallel processing
-    const batchSize = Math.ceil(files.length / PARALLEL_PROCESSES);
-    const batches: string[][] = [];
-
-    for (let i = 0; i < files.length; i += batchSize) {
-      batches.push(files.slice(i, i + batchSize));
-    }
-
-    debugLog(
-      `Created ${batches.length} batches with size ~${batchSize} for processing`,
-    );
-
-    let tracksAdded = 0;
-
-    // Files to delete after processing (higher-quality replacements)
-    const filesToDelete: string[] = [];
-    const tracksToDelete: string[] = [];
-
-    // Process batches in sequence to avoid overwhelming resources
-    const processBatches = async (): Promise<void> => {
-      db.beginBatchMode();
-      try {
-        for (let i = 0; i < batches.length; i += 1) {
-          throwIfStopRequested();
-          const batch = batches[i];
-
-          // Process the batch (this is a scan, not an import)
-          // eslint-disable-next-line no-await-in-loop
-          const rawTracks = await processBatch(
-            batch,
-            existingFilePaths,
-            trackMap,
-            libraryPath,
-            undefined, // folderRoot
-            false, // isImport=false for scan operations
-            progress.advance,
-          );
-
-          // Deduplicate within the batch (parallel processing can produce dupes)
-          const processedTracks = deduplicateBatchResults(rawTracks);
-
-          // Collect files and tracks to delete
-          processedTracks.forEach((track) => {
-            if (track.replaceId && track.oldPath) {
-              tracksToDelete.push(track.replaceId);
-              filesToDelete.push(track.oldPath);
-              existingFilePaths.delete(track.oldPath);
-
-              // Remove these properties before adding to database
-              delete track.replaceId;
-              delete track.oldPath;
-            }
-          });
-
-          // Add tracks to database in batches
-          if (processedTracks.length > 0) {
-            // eslint-disable-next-line no-await-in-loop
-            await addTracksInChunks(
-              processedTracks,
-              existingFilePaths,
-              trackMap,
-            );
-            tracksAdded += processedTracks.length;
-          }
-
-          // eslint-disable-next-line no-await-in-loop
-          await holdBatchForTests();
-        }
-      } finally {
-        db.endBatchMode();
-      }
-    };
-
-    // Process batches
-    await processBatches();
-    throwIfStopRequested();
-
-    // Delete replaced tracks from database
-    if (tracksToDelete.length > 0) {
-      db.beginBatchMode();
-      try {
-        tracksToDelete.forEach((id) => {
-          db.deleteTrack(id);
-        });
-      } finally {
-        db.endBatchMode();
-      }
-    }
-
-    // Delete replaced files - process file deletions in parallel
-    const fileDeletionPromises = filesToDelete.map(async (filePath) => {
-      try {
-        const fileExists = await exists(filePath);
-        if (fileExists) {
-          await unlink(filePath);
-        }
-      } catch (error) {
-        console.error(`Error deleting file ${filePath}:`, error);
-      }
+    const tracksAdded = await addFilesToLibrary(files, {
+      existingTracks,
+      libraryPath,
+      isImport: false,
     });
-
-    await Promise.all(fileDeletionPromises);
 
     // Remove stale tracks whose files no longer exist on disk
     let tracksRemoved = 0;
@@ -1203,43 +1231,29 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
     );
   };
   throwIfNoSongs(files.length);
-  const progress = createProgressReporter(files.length);
-  progress.flush();
 
   // Songs found so far by metadata key, so duplicates inside the folder
-  // are resolved the same way a normal scan does. They have no id yet.
-  const found = new Map<string, Track>();
-  const batchSize = Math.ceil(files.length / PARALLEL_PROCESSES);
-  for (let i = 0; i < files.length; i += batchSize) {
-    throwIfStopRequested();
-    const failed: string[] = [];
-    const unreadableFiles: string[] = [];
-    // Batches are sequential so each one sees the songs before it.
-    // eslint-disable-next-line no-await-in-loop
-    const batch = await processBatch(
-      files.slice(i, i + batchSize),
-      new Set(),
-      found,
-      dirPath,
-      undefined, // folderRoot
-      false, // isImport=false for scan operations
-      progress.advance,
-      (filePath, error) =>
+  // are resolved the same way a normal scan does.
+  const found = new Map<string, FoundTrack>();
+  const failed: string[] = [];
+  const unreadableFiles: string[] = [];
+  await processInBatches(
+    files,
+    {
+      existingFilePaths: new Set(),
+      trackMap: found,
+      libraryPath: dirPath,
+      isImport: false,
+      onFailed: (filePath, error) =>
         (isReadError(error) ? unreadableFiles : failed).push(filePath),
-    );
-    throwIfUnreadable(unreadableFiles);
-    // eslint-disable-next-line no-await-in-loop
-    throwIfUnreadable((await findMissing(failed)).unreadable);
-    deduplicateBatchResults(batch).forEach((result) => {
-      const track = { ...result };
+    },
+    async (tracks) => {
+      throwIfUnreadable(unreadableFiles);
+      throwIfUnreadable((await findMissing(failed.splice(0))).unreadable);
       // A better-quality duplicate takes over the entry; its file stays.
-      delete track.replaceId;
-      delete track.oldPath;
-      found.set(getTrackKey(track), { ...track, id: '' });
-    });
-    // eslint-disable-next-line no-await-in-loop
-    await holdBatchForTests();
-  }
+      tracks.forEach((track) => found.set(getTrackKey(track), track));
+    },
+  );
 
   // Songs can be deleted, or the drive unplugged, after they were read.
   const { gone, unreadable } = await findMissing(
@@ -1281,10 +1295,9 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
     tracksKept: idMap.size,
   };
   sendLibraryEvent('library:scanComplete', {
-    kind: 'scan',
+    kind: 'folderChange',
     tracksAdded: result.tracksAdded,
     tracksRemoved: result.tracksRemoved,
-    folderChanged: true,
   });
   return result;
 }
@@ -1304,13 +1317,6 @@ export async function importFiles(
     const existingTracks = db.getAllTracks();
     // Readers keep seeing the current library until this import finishes.
     holdTracksSnapshot(existingTracks);
-    const existingFilePaths = new Set(
-      existingTracks.map((track) => track.filePath),
-    );
-
-    // Create an efficient lookup map for duplicate detection
-    const trackMap = createTrackMap(existingTracks);
-
     // Get the library path from settings
     const settings = db.getSettings();
     const { libraryPath } = settings;
@@ -1390,133 +1396,12 @@ export async function importFiles(
       isSupportedFile(filePath),
     );
 
-    const totalFiles = supportedFiles.length;
-    const progress = createProgressReporter(totalFiles);
-    progress.flush();
-    debugLog(`Total files to import: ${totalFiles}`);
-
-    // Divide files into batches for parallel processing
-    const batchSize = Math.ceil(supportedFiles.length / PARALLEL_PROCESSES);
-    const batches: { files: string[]; folderRoot?: string }[] = [];
-
-    // Create batches
-    Array.from({
-      length: Math.ceil(supportedFiles.length / batchSize),
-    }).forEach((_, i) => {
-      const batchFiles = supportedFiles.slice(
-        i * batchSize,
-        (i + 1) * batchSize,
-      );
-      // Determine if all files in this batch share the same folder root
-      const folderRoots = new Set(
-        batchFiles.map((f) => fileToFolderRoot.get(f)).filter(Boolean),
-      );
-      const folderRoot =
-        folderRoots.size === 1 ? Array.from(folderRoots)[0] : undefined;
-      batches.push({ files: batchFiles, folderRoot });
+    const tracksAdded = await addFilesToLibrary(supportedFiles, {
+      existingTracks,
+      libraryPath,
+      isImport: true,
+      getFolderRoot: (filePath) => fileToFolderRoot.get(filePath),
     });
-
-    debugLog(
-      `Created ${batches.length} batches with size ~${batchSize} for processing`,
-    );
-
-    let tracksAdded = 0;
-
-    // Files to delete after processing (higher-quality replacements)
-    const filesToDelete: string[] = [];
-    const tracksToDelete: string[] = [];
-
-    // Process batches in sequence to avoid overwhelming resources
-    const processBatches = async (): Promise<void> => {
-      db.beginBatchMode();
-      try {
-        for (let i = 0; i < batches.length; i += 1) {
-          throwIfStopRequested();
-          const { files: batch } = batches[i];
-
-          // Determine folder root for this batch
-          // If batch has mixed sources, process each file individually with its own root
-          const batchFolderRoots = batch.map((f) => fileToFolderRoot.get(f));
-          const allSameRoot = batchFolderRoots.every(
-            (root) => root === batchFolderRoots[0],
-          );
-
-          // Process the batch (this is an import operation)
-          // eslint-disable-next-line no-await-in-loop
-          const rawTracks = await processBatch(
-            batch,
-            existingFilePaths,
-            trackMap,
-            libraryPath,
-            allSameRoot ? batchFolderRoots[0] : undefined,
-            true, // isImport=true for import operations
-            progress.advance,
-          );
-
-          // Deduplicate within the batch (parallel processing can produce dupes)
-          const processedTracks = deduplicateBatchResults(rawTracks);
-
-          // Collect files and tracks to delete
-          processedTracks.forEach((track) => {
-            if (track.replaceId && track.oldPath) {
-              tracksToDelete.push(track.replaceId);
-              filesToDelete.push(track.oldPath);
-              existingFilePaths.delete(track.oldPath);
-
-              // Remove these properties before adding to database
-              delete track.replaceId;
-              delete track.oldPath;
-            }
-          });
-
-          // Add tracks to database in batches
-          if (processedTracks.length > 0) {
-            // eslint-disable-next-line no-await-in-loop
-            await addTracksInChunks(
-              processedTracks,
-              existingFilePaths,
-              trackMap,
-            );
-            tracksAdded += processedTracks.length;
-          }
-
-          // eslint-disable-next-line no-await-in-loop
-          await holdBatchForTests();
-        }
-      } finally {
-        db.endBatchMode();
-      }
-    };
-
-    // Process batches
-    await processBatches();
-    throwIfStopRequested();
-
-    // Delete replaced tracks from database
-    if (tracksToDelete.length > 0) {
-      db.beginBatchMode();
-      try {
-        tracksToDelete.forEach((id) => {
-          db.deleteTrack(id);
-        });
-      } finally {
-        db.endBatchMode();
-      }
-    }
-
-    // Delete replaced files - process file deletions in parallel
-    const fileDeletionPromises = filesToDelete.map(async (filePath) => {
-      try {
-        const fileExists = await exists(filePath);
-        if (fileExists) {
-          await unlink(filePath);
-        }
-      } catch (error) {
-        console.error(`Error deleting file ${filePath}:`, error);
-      }
-    });
-
-    await Promise.all(fileDeletionPromises);
 
     // Count tracks in final database
     const finalTracks = db.getAllTracks();

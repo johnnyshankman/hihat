@@ -24,12 +24,23 @@ import {
   getSettingsSnapshot,
   DEFAULT_COLUMNS,
 } from '../queries';
-import { startBackup, startImport, startRescan } from '../utils/libraryTasks';
+import {
+  startBackup,
+  startFolderChange,
+  startImport,
+  startRescan,
+} from '../utils/libraryTasks';
+import type { LibraryTaskKind } from '../../types/ipc';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { duration } from '../styles/motion';
 import ConfirmationDialog from './ConfirmationDialog';
 
-const TASK_LABELS = { scan: 'rescan', import: 'import', backup: 'backup' };
+const TASK_LABELS: Record<LibraryTaskKind, string> = {
+  scan: 'rescan',
+  folderChange: 'folder change',
+  import: 'import',
+  backup: 'backup',
+};
 
 const COLUMN_OPTIONS: {
   key: keyof typeof DEFAULT_COLUMNS;
@@ -516,11 +527,6 @@ export default function Settings({ onClose }: SettingsProps) {
     }
   };
 
-  // The folder setting, songs and playlists all change together when the
-  // task finishes. Until then the current library stays as it is.
-  const changeLibraryFolder = (nextPath: string) =>
-    startRescan(nextPath, { replaceExisting: true });
-
   const handleSelectLibraryPath = async () => {
     if (taskRunning) return;
     try {
@@ -542,7 +548,7 @@ export default function Settings({ onClose }: SettingsProps) {
 
       // With no songs yet there is nothing to lose, so nothing to confirm.
       if (tracks?.length === 0) {
-        changeLibraryFolder(picked);
+        startFolderChange(picked);
         return;
       }
 
@@ -556,7 +562,9 @@ export default function Settings({ onClose }: SettingsProps) {
 
   const handleConfirmPathChange = () => {
     setPathDialogOpen(false);
-    changeLibraryFolder(newLibraryPath);
+    // The folder setting, songs and playlists all change together when the
+    // task finishes. Until then the current library stays as it is.
+    startFolderChange(newLibraryPath);
   };
 
   const handleResetDatabase = async () => {
