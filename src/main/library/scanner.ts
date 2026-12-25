@@ -13,6 +13,7 @@ import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import * as db from '../db';
 import { Track } from '../../types/dbTypes';
+import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
 import { carryHistoryOver, getTrackKey, remapPlaylists } from './folderChange';
 import {
   holdTracksSnapshot,
@@ -358,7 +359,7 @@ async function copyFileToLibrary(
     // Prefer the album artist so tracks with featured artists (e.g. artist
     // "50 Cent, Eminem") land in the same folder as the rest of their album.
     const { common } = metadata;
-    const artist = common.albumartist || common.artist || 'Unknown Artist';
+    const artist = common.albumartist || common.artist || UNKNOWN_ARTIST;
     const album = common.album || 'Unknown Album';
 
     // Create sanitized folder names
@@ -422,11 +423,15 @@ async function copyFileToLibrary(
  * doesn't block the main process (and the audio protocol) while walking.
  * @param dirPath - Path to the directory
  * @param removePartials - Delete leftover partial copies found on the way
+ * @param onUnreadable - Called for each folder that couldn't be listed.
+ *   Hidden ones don't count: every macOS drive has some that apps may not
+ *   open, such as `.Trashes`, and no music lives there.
  * @returns Array of file paths
  */
 async function getMusicFiles(
   dirPath: string,
   removePartials = false,
+  onUnreadable: (dirPath: string) => void = () => undefined,
 ): Promise<string[]> {
   const files: string[] = [];
   const partials: string[] = [];
@@ -457,6 +462,9 @@ async function getMusicFiles(
       });
     } catch (error) {
       debugLog(`Error reading directory ${currentPath}:`, error);
+      const isHidden =
+        currentPath !== dirPath && path.basename(currentPath).startsWith('.');
+      if (!isHidden) onUnreadable(currentPath);
     }
   }
 
@@ -547,9 +555,9 @@ function parseFileMetadata(
     return {
       filePath,
       title: common.title || path.basename(filePath, path.extname(filePath)),
-      artist: common.artist || 'Unknown Artist',
+      artist: common.artist || UNKNOWN_ARTIST,
       album: common.album || 'Unknown Album',
-      albumArtist: common.albumartist || common.artist || 'Unknown Artist',
+      albumArtist: common.albumartist || common.artist || UNKNOWN_ARTIST,
       genre: common.genre?.[0] || 'Unknown Genre',
       duration: format.duration || 0,
       playCount: 0,
@@ -575,9 +583,9 @@ function parseFileMetadata(
     return {
       filePath,
       title: path.basename(filePath, path.extname(filePath)),
-      artist: 'Unknown Artist',
+      artist: UNKNOWN_ARTIST,
       album: 'Unknown Album',
-      albumArtist: 'Unknown Artist',
+      albumArtist: UNKNOWN_ARTIST,
       genre: 'Unknown Genre',
       duration: 0,
       playCount: 0,
@@ -597,6 +605,38 @@ function parseFileMetadata(
 }
 
 /**
+ * True when the system failed to read a file, as opposed to its contents
+ * not being valid audio. A missing file isn't counted: it may simply have
+ * been deleted, which `getFileState` can tell.
+ */
+function isReadError(error: unknown): boolean {
+  const { code, errno } = (error ?? {}) as { code?: string; errno?: number };
+  return typeof errno === 'number' && code !== 'ENOENT';
+}
+
+type FileState = 'readable' | 'gone' | 'unreadable';
+
+/**
+ * Tell a file that was deleted apart from one we can't get at right now,
+ * e.g. because its drive was unplugged and took the folder along.
+ */
+async function getFileState(filePath: string): Promise<FileState> {
+  let handle: fs.promises.FileHandle | undefined;
+  try {
+    handle = await fs.promises.open(filePath, 'r');
+    await handle.read(Buffer.alloc(1), 0, 1, 0);
+    return 'readable';
+  } catch (error) {
+    const deleted =
+      (error as { code?: string }).code === 'ENOENT' &&
+      (await exists(path.dirname(filePath)));
+    return deleted ? 'gone' : 'unreadable';
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+}
+
+/**
  * Process a single file for the library
  * @param filePath - Path to the file
  * @param existingFilePaths - Set of existing file paths
@@ -604,6 +644,7 @@ function parseFileMetadata(
  * @param libraryPath - Path to the library directory
  * @param folderRoot - Optional root folder path to preserve relative structure
  * @param isImport - Whether this is an import operation (true) or scan operation (false)
+ * @param onFailed - Called if the file couldn't be processed
  * @returns Track data if added, null if skipped
  */
 async function processFile(
@@ -611,8 +652,9 @@ async function processFile(
   existingFilePaths: Set<string>,
   trackMap: Map<string, Track>,
   libraryPath: string,
-  folderRoot?: string,
-  isImport: boolean = false,
+  folderRoot: string | undefined,
+  isImport: boolean,
+  onFailed?: (filePath: string, error: unknown) => void,
 ): Promise<(Omit<Track, 'id'> & { qualityScore?: number }) | null> {
   // Skip if the file is already in the database
   if (existingFilePaths.has(filePath)) {
@@ -700,6 +742,7 @@ async function processFile(
     };
   } catch (error) {
     console.error(`Error processing file ${filePath}:`, error);
+    onFailed?.(filePath, error);
 
     return null;
   }
@@ -714,6 +757,7 @@ async function processFile(
  * @param folderRoot - Optional root folder path to preserve relative structure
  * @param isImport - Whether this is an import operation (true) or scan operation (false)
  * @param onFileDone - Called as each file finishes, for progress
+ * @param onFailed - Called for each file that couldn't be processed
  * @returns Array of processed track data
  */
 async function processBatch(
@@ -724,6 +768,7 @@ async function processBatch(
   folderRoot: string | undefined,
   isImport: boolean,
   onFileDone: () => void,
+  onFailed?: (filePath: string, error: unknown) => void,
 ): Promise<
   (Omit<Track, 'id'> & {
     replaceId?: string;
@@ -741,6 +786,7 @@ async function processBatch(
         libraryPath,
         folderRoot,
         isImport,
+        onFailed,
       );
       onFileDone();
       return result;
@@ -1089,13 +1135,48 @@ export async function scanLibrary(
 }
 
 /**
+ * Refuse a folder change that couldn't see everything in the new folder.
+ * A song we failed to read looks the same as one that isn't there, and
+ * would lose its play counts and playlists.
+ */
+function throwIfUnreadable(unreadable: string[]): void {
+  if (unreadable.length === 0) return;
+  console.error('Folder change stopped, could not read:', unreadable);
+  throw new Error(
+    `Part of that folder couldn't be read, so your library was left as it was. Check that its drive is connected and that hihat can open “${path.basename(unreadable[0])}”, then try again.`,
+  );
+}
+
+/** Split paths into those deleted and those we can't get at. */
+async function findMissing(
+  filePaths: string[],
+): Promise<{ gone: Set<string>; unreadable: string[] }> {
+  const gone = new Set<string>();
+  const unreadable: string[] = [];
+  // In chunks, so a large library doesn't open every file at once.
+  for (let i = 0; i < filePaths.length; i += DB_BATCH_SIZE) {
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.all(
+      filePaths.slice(i, i + DB_BATCH_SIZE).map(async (filePath) => {
+        const state = await getFileState(filePath);
+        if (state === 'gone') gone.add(filePath);
+        if (state === 'unreadable') unreadable.push(filePath);
+      }),
+    );
+  }
+  return { gone, unreadable };
+}
+
+/**
  * Switch the library to a different music folder.
  *
  * The new folder is read into memory first and nothing is written until
  * every file has been looked at. The songs, playlists and folder setting
  * then change together in one write, so a crash, a quit or an unreadable
- * folder leaves the current library exactly as it was. No music files are
- * touched in either folder.
+ * folder leaves the current library exactly as it was. That includes a
+ * drive that goes away partway through: any file or folder that can't be
+ * read stops the change. Files that open fine but aren't valid audio are
+ * skipped, like in any scan. No music files are touched in either folder.
  *
  * Songs found in both folders keep their id, play counts and playlists.
  * @param dirPath - The new music folder
@@ -1110,12 +1191,18 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
     throw new Error(`Library path is not accessible: ${dirPath}`);
   }
 
-  const files = await getMusicFiles(dirPath, true);
-  if (files.length === 0 && db.getAllTracks().length > 0) {
+  const unreadableDirs: string[] = [];
+  const files = await getMusicFiles(dirPath, true, (dir) =>
+    unreadableDirs.push(dir),
+  );
+  throwIfUnreadable(unreadableDirs);
+  const throwIfNoSongs = (count: number) => {
+    if (count > 0 || db.getAllTracks().length === 0) return;
     throw new Error(
       'No songs were found in that folder, so your library was left as it was.',
     );
-  }
+  };
+  throwIfNoSongs(files.length);
   const progress = createProgressReporter(files.length);
   progress.flush();
 
@@ -1125,6 +1212,8 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
   const batchSize = Math.ceil(files.length / PARALLEL_PROCESSES);
   for (let i = 0; i < files.length; i += batchSize) {
     throwIfStopRequested();
+    const failed: string[] = [];
+    const unreadableFiles: string[] = [];
     // Batches are sequential so each one sees the songs before it.
     // eslint-disable-next-line no-await-in-loop
     const batch = await processBatch(
@@ -1135,7 +1224,12 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
       undefined, // folderRoot
       false, // isImport=false for scan operations
       progress.advance,
+      (filePath, error) =>
+        (isReadError(error) ? unreadableFiles : failed).push(filePath),
     );
+    throwIfUnreadable(unreadableFiles);
+    // eslint-disable-next-line no-await-in-loop
+    throwIfUnreadable((await findMissing(failed)).unreadable);
     deduplicateBatchResults(batch).forEach((result) => {
       const track = { ...result };
       // A better-quality duplicate takes over the entry; its file stays.
@@ -1146,6 +1240,16 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
     // eslint-disable-next-line no-await-in-loop
     await holdBatchForTests();
   }
+
+  // Songs can be deleted, or the drive unplugged, after they were read.
+  const { gone, unreadable } = await findMissing(
+    [...found.values()].map((track) => track.filePath),
+  );
+  throwIfUnreadable(unreadable);
+  const songs = [...found.values()].filter(
+    ({ filePath }) => !gone.has(filePath),
+  );
+  throwIfNoSongs(songs.length);
   throwIfStopRequested();
 
   // Read the current library only now: songs played or playlists edited
@@ -1156,7 +1260,7 @@ export async function changeLibraryFolder(dirPath: string): Promise<{
   const { tracks, idMap } = carryHistoryOver({
     current,
     currentRoot: settings.libraryPath,
-    found: [...found.values()],
+    found: songs,
     newRoot: dirPath,
     createId: uuidv4,
   });

@@ -125,6 +125,39 @@ describe('carryHistoryOver', () => {
     expect(tracks[0].id).toBe('a');
   });
 
+  test('keeps the current tags of the very same file', () => {
+    const { tracks } = change(
+      [owned('a', '/new/sub/a.mp3', 'Edited during the scan')],
+      [found('/new/sub/a.mp3', 'Read before the edit')],
+    );
+    expect(tracks).toEqual([
+      expect.objectContaining({
+        id: 'a',
+        title: 'Edited during the scan',
+        playCount: 5,
+      }),
+    ]);
+  });
+
+  test.each([false, true])(
+    'never merges a song into a different one at its old place (reversed: %s)',
+    (reversed) => {
+      const current = [
+        owned('a', '/old/Al/01.mp3', 'Song A', { playCount: 50 }),
+        owned('b', '/old/Al/02.mp3', 'Song B', { playCount: 3 }),
+      ];
+      const { tracks, idMap } = change(
+        reversed ? current.reverse() : current,
+        // Song A is gone and Song B moved up to its file name.
+        [found('/new/Al/01.mp3', 'Song B')],
+      );
+      expect(tracks).toEqual([
+        expect.objectContaining({ id: 'b', title: 'Song B', playCount: 3 }),
+      ]);
+      expect([...idMap]).toEqual([['b', 'b']]);
+    },
+  );
+
   test('treats composed and decomposed names as equal', () => {
     const { tracks } = change(
       [owned('a', '/old/x.mp3', 'Caf\u00e9')],

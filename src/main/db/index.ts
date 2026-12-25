@@ -18,6 +18,7 @@ import {
   PlaylistRule,
 } from '../../types/dbTypes';
 import { SMART_PLAYLISTS } from '../../types/smartPlaylists';
+import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
 import type { DatabaseRecovery } from '../../types/ipc';
 import writeFileAtomic from './atomicWrite';
 
@@ -1100,7 +1101,7 @@ export function addTrack(track: Omit<Track, 'id'>): Track {
     }
 
     if (!track.artist) {
-      track.artist = 'Unknown Artist';
+      track.artist = UNKNOWN_ARTIST;
     }
 
     if (!track.album) {
@@ -1108,7 +1109,7 @@ export function addTrack(track: Omit<Track, 'id'>): Track {
     }
 
     if (!track.albumArtist) {
-      track.albumArtist = track.artist || 'Unknown Artist';
+      track.albumArtist = track.artist || UNKNOWN_ARTIST;
     }
 
     if (!track.genre) {
@@ -2123,16 +2124,19 @@ export function updateSettingsFromMigration(
   }
 }
 
+/** Write the in-memory database to disk. Throws if it can't be written. */
+function writeDatabase(): void {
+  if (useMockDb || !db) return;
+  writeFileAtomic(DB_PATH, Buffer.from(getExportableDb().export()));
+}
+
 /**
  * Explicitly persist the in-memory database to disk.
  * Use this during batch mode to checkpoint at desired intervals.
  */
 export function persistNow(): void {
-  if (useMockDb || !db) return;
   try {
-    const data = getExportableDb().export();
-    const buffer = Buffer.from(data);
-    writeFileAtomic(DB_PATH, buffer);
+    writeDatabase();
   } catch (error) {
     console.error('Error persisting database to disk:', error);
   }
@@ -2154,34 +2158,56 @@ export function endBatchMode(): void {
   persistNow();
 }
 
-/**
- * Swap in a whole new library: every track, the given playlists and the
- * settings row change together or not at all. Rolled back if any
- * statement fails, and written to disk once, atomically, at the end.
- */
-export function replaceLibrary({
-  tracks,
-  playlists,
-  settings,
-}: {
+interface LibraryContents {
   tracks: Track[];
   playlists: Playlist[];
   settings: Settings;
-}): void {
+}
+
+/** Swap the in-memory library in one transaction. */
+function swapLibrary({ tracks, playlists, settings }: LibraryContents): void {
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM tracks');
+    tracks.forEach(insertTrackRow);
+    playlists.forEach(updatePlaylist);
+    updateSettings(settings);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * Swap in a whole new library: every track, the given playlists and the
+ * settings row change together or not at all. Rolled back if any
+ * statement fails, and written to disk once, atomically, at the end. If
+ * that write fails the previous library is put back, so what the app
+ * shows never differs from what the next launch will load.
+ */
+export function replaceLibrary(next: LibraryContents): void {
+  const changedIds = new Set(next.playlists.map((playlist) => playlist.id));
+  const previous: LibraryContents = {
+    tracks: getAllTracks(),
+    playlists: getAllPlaylists().filter(({ id }) => changedIds.has(id)),
+    settings: getSettings(),
+  };
+
   beginBatchMode();
   try {
-    db.exec('BEGIN');
+    swapLibrary(next);
     try {
-      db.exec('DELETE FROM tracks');
-      tracks.forEach(insertTrackRow);
-      playlists.forEach(updatePlaylist);
-      updateSettings(settings);
-      db.exec('COMMIT');
+      writeDatabase();
     } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
+      swapLibrary(previous);
+      throw new Error(
+        "The new library couldn't be saved, so your library was left as it was. Check that your disk isn't full.",
+        { cause: error },
+      );
     }
   } finally {
-    endBatchMode();
+    // Not endBatchMode: that writes again and hides a failure.
+    batchMode = false;
   }
 }
