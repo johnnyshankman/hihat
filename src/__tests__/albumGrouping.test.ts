@@ -56,14 +56,21 @@ describe('groupTracksByAlbum', () => {
     });
   });
 
-  it('orders tracks by number like the Songs view, ignoring discs', () => {
+  it('orders tracks by disc then number, with no disc meaning disc 1', () => {
     const [album] = groupTracksByAlbum([
-      track({ id: 'd1n3', discNumber: 1, trackNumber: 3 }),
-      track({ id: 'd2n3', discNumber: 2, trackNumber: 3 }),
       track({ id: 'd6n2', discNumber: 6, trackNumber: 2 }),
+      track({ id: 'd2n3', discNumber: 2, trackNumber: 3 }),
+      track({ id: 'none', discNumber: null, trackNumber: 4 }),
+      track({ id: 'd1n3', discNumber: 1, trackNumber: 3 }),
     ]);
 
-    expect(album.tracks.map(({ id }) => id)).toEqual(['d6n2', 'd1n3', 'd2n3']);
+    expect(album.tracks.map(({ id }) => id)).toEqual([
+      'd1n3',
+      'none',
+      'd2n3',
+      'd6n2',
+    ]);
+    expect(album.isMultiDisc).toBe(true);
   });
 });
 
@@ -74,15 +81,25 @@ describe('buildAlbumSegments', () => {
     );
     const segments = buildAlbumSegments(groupTracksByAlbum(tracks));
 
-    expect(segments.map(({ start, end }) => [start, end])).toEqual([
-      [0, 20],
-      [20, 40],
-      [40, 60],
-      [60, 80],
-      [80, 95],
+    expect(segments.map(({ rows }) => rows.length)).toEqual([
+      20, 20, 20, 20, 15,
     ]);
     const layout = albumLayoutForWidth(1000);
     const height = segments.reduce((h, s) => h + segmentHeight(s, layout), 0);
     expect(height).toBe(20 + layout.headerHeight + 95 * 22 + 20);
+  });
+
+  it('puts a heading above each disc of a multi-disc album', () => {
+    const [segment] = buildAlbumSegments(
+      groupTracksByAlbum([
+        track({ id: 'a', discNumber: null, trackNumber: 1 }),
+        track({ id: 'b', discNumber: 1, trackNumber: 2 }),
+        track({ id: 'c', discNumber: 2, trackNumber: 1 }),
+      ]),
+    );
+
+    expect(
+      segment.rows.map((r) => (r.kind === 'disc' ? r.disc : r.track.id)),
+    ).toEqual([1, 'a', 'b', 2, 'c']);
   });
 });

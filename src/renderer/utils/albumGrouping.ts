@@ -1,12 +1,14 @@
 import type { Track } from '../../types/dbTypes';
 import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
-import { sortByTrackNumber } from './sortingFunctions';
+import { sortByDiscAndTrack } from './sortingFunctions';
 
 export interface AlbumGroup {
   key: string;
   artist: string;
   album: string;
   tracks: Track[];
+  /** Has songs beyond disc 1, so discs need telling apart. */
+  isMultiDisc: boolean;
   /** Some track is credited to someone other than the album artist. */
   hasGuestArtists: boolean;
 }
@@ -37,6 +39,7 @@ export function groupTracksByAlbum(tracks: Track[]): AlbumGroup[] {
         artist,
         album,
         tracks: [track],
+        isMultiDisc: false,
         hasGuestArtists: false,
       });
     }
@@ -44,7 +47,8 @@ export function groupTracksByAlbum(tracks: Track[]): AlbumGroup[] {
 
   const albums = Array.from(groups.values(), (group) => ({
     ...group,
-    tracks: group.tracks.sort((a, b) => sortByTrackNumber(a, b, false)),
+    tracks: group.tracks.sort((a, b) => sortByDiscAndTrack(a, b, false)),
+    isMultiDisc: group.tracks.some((t) => (t.discNumber || 1) > 1),
     hasGuestArtists: group.tracks.some(
       (t) => collator.compare(t.artist.trim(), group.artist) !== 0,
     ),

@@ -36,8 +36,10 @@ import {
   albumLayoutForWidth,
   buildAlbumSegments,
   segmentHeight,
-  segmentTracksTop,
+  segmentRowsTop,
   type AlbumLayout,
+  type AlbumRow,
+  type AlbumSegment,
 } from '../utils/albumLayout';
 import { formatDuration } from '../utils/formatters';
 import { STATIC_ROW_HEIGHT } from '../utils/tableConfig';
@@ -223,7 +225,7 @@ export default function AlbumView({
     // changes, so it has to change whenever any height might.
     getItemKey: useCallback(
       (index: number) =>
-        `${layout.stacked}:${segments[index].album.key}:${segments[index].start}`,
+        `${layout.stacked}:${segments[index].album.key}:${segments[index].part}`,
       [segments, layout],
     ),
     getScrollElement: () => containerRef.current,
@@ -235,16 +237,15 @@ export default function AlbumView({
   const scrollToTrack = (trackId: string) => {
     const container = containerRef.current;
     if (!container) return;
-    const index = segments.findIndex(({ album, start, end }) =>
-      album.tracks.slice(start, end).some((t) => t.id === trackId),
-    );
+    const rowOf = ({ rows }: AlbumSegment) =>
+      rows.findIndex((r) => r.kind === 'track' && r.track.id === trackId);
+    const index = segments.findIndex((s) => rowOf(s) !== -1);
     if (index === -1) return;
     const segment = segments[index];
-    const row =
-      segment.album.tracks.findIndex((t) => t.id === trackId) - segment.start;
+    const row = rowOf(segment);
     container.scrollTop =
       virtualizer.measurementsCache[index].start +
-      segmentTracksTop(segment, layout) +
+      segmentRowsTop(segment, layout) +
       (row + 0.5) * STATIC_ROW_HEIGHT -
       container.clientHeight / 2;
   };
@@ -269,13 +270,18 @@ export default function AlbumView({
     const middle = container.scrollTop + container.clientHeight / 2;
     const item = virtualizer.getVirtualItemForOffset(middle);
     if (!item) return;
-    const { album, start, end } = segments[item.index];
+    const segment = segments[item.index];
     const row = Math.floor(
-      (middle - item.start - segmentTracksTop(segments[item.index], layout)) /
+      (middle - item.start - segmentRowsTop(segment, layout)) /
         STATIC_ROW_HEIGHT,
     );
-    const index = Math.min(end - 1, Math.max(start, start + row));
-    middleTrackId.current = album.tracks[index].id;
+    // Above the rows counts as the first song, below as the last, and a disc
+    // heading as the song under it.
+    const isTrack = (r: AlbumRow) => r.kind === 'track';
+    const nearest =
+      segment.rows.slice(Math.max(0, row)).find(isTrack) ??
+      segment.rows.filter(isTrack).at(-1);
+    if (nearest?.kind === 'track') middleTrackId.current = nearest.track.id;
   });
   useEffect(
     () => () => {
@@ -339,8 +345,8 @@ export default function AlbumView({
           >
             {virtualizer.getVirtualItems().map((item) => {
               const segment = segments[item.index];
-              const { album, start, end } = segment;
-              const isAlbumStart = start === 0;
+              const { album, rows } = segment;
+              const isAlbumStart = segment.part === 0;
               return (
                 <div
                   key={item.key}
@@ -369,44 +375,54 @@ export default function AlbumView({
                     className="album-tracks"
                     style={{
                       left: layout.stacked ? 0 : layout.artSize + ART_GAP - 8,
-                      top: segmentTracksTop(segment, layout),
+                      top: segmentRowsTop(segment, layout),
                     }}
                   >
-                    {album.tracks.slice(start, end).map((track, i) => (
-                      // Same mouse-only interactions as a table row.
-                      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-                      <div
-                        key={track.id}
-                        className={`album-track ${getTrackClassName(track.id, start + i)}`}
-                        data-track-id={track.id}
-                        draggable
-                        onClick={(e) => onTrackClick(track.id, e)}
-                        onContextMenu={(e) => onTrackContextMenu(track.id, e)}
-                        onDoubleClick={() => onPlay(track.id)}
-                        onDragStart={(e) =>
-                          startTrackDrag(
-                            e,
-                            onTrackDragStart(track.id),
-                            track.title,
-                          )
-                        }
-                      >
-                        <span className="album-track-number">
-                          {track.trackNumber}
-                        </span>
-                        <span className="album-track-title">
-                          {track.title || 'Unknown Title'}
-                        </span>
-                        {album.hasGuestArtists && (
-                          <span className="album-track-artist">
-                            {track.artist}
+                    {rows.map((row) => {
+                      if (row.kind === 'disc') {
+                        return (
+                          <h4 key={`disc-${row.disc}`} className="album-disc">
+                            Disc {row.disc}
+                          </h4>
+                        );
+                      }
+                      const { index, track } = row;
+                      return (
+                        // Same mouse-only interactions as a table row.
+                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+                        <div
+                          key={track.id}
+                          className={`album-track ${getTrackClassName(track.id, index)}`}
+                          data-track-id={track.id}
+                          draggable
+                          onClick={(e) => onTrackClick(track.id, e)}
+                          onContextMenu={(e) => onTrackContextMenu(track.id, e)}
+                          onDoubleClick={() => onPlay(track.id)}
+                          onDragStart={(e) =>
+                            startTrackDrag(
+                              e,
+                              onTrackDragStart(track.id),
+                              track.title,
+                            )
+                          }
+                        >
+                          <span className="album-track-number">
+                            {track.trackNumber}
                           </span>
-                        )}
-                        <span className="album-track-duration">
-                          {formatDuration(track.duration)}
-                        </span>
-                      </div>
-                    ))}
+                          <span className="album-track-title">
+                            {track.title || 'Unknown Title'}
+                          </span>
+                          {album.hasGuestArtists && (
+                            <span className="album-track-artist">
+                              {track.artist}
+                            </span>
+                          )}
+                          <span className="album-track-duration">
+                            {formatDuration(track.duration)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );

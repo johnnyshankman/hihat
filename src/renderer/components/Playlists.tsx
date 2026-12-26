@@ -454,6 +454,7 @@ export default function Playlists() {
         lastPlayed: track.lastPlayed || undefined,
         albumArtist: track.albumArtist || 'Unknown Album Artist',
         trackNumber: track.trackNumber || null,
+        discNumber: track.discNumber || null,
       };
     });
   }, [playlistTracks, playlistArtistFilter, playlistAlbumFilter]);

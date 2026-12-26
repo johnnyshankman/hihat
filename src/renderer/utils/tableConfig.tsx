@@ -10,6 +10,7 @@ import {
   sortByPlayCount,
   sortByDateAdded,
   sortByLastPlayed,
+  sortByDisc,
 } from './sortingFunctions';
 
 export const STATIC_ROW_HEIGHT = 22;
@@ -44,6 +45,7 @@ export interface TableData {
   lastPlayed?: string | null;
   albumArtist: string;
   trackNumber: number | null;
+  discNumber: number | null;
 }
 
 // Define common column definitions for TanStack Table.
@@ -144,6 +146,13 @@ export const getCommonColumnDefs = (opts?: {
     accessorKey: 'trackNumber',
     header: 'Track #',
     size: 80,
+  },
+  {
+    accessorKey: 'discNumber',
+    header: 'Disc',
+    size: 70,
+    sortingFn: (rowA: Row<TableData>, rowB: Row<TableData>) =>
+      sortByDisc(rowA.original, rowB.original, false),
   },
 ];
 

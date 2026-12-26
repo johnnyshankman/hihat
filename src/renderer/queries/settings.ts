@@ -20,6 +20,7 @@ export const DEFAULT_COLUMNS: Settings['columns'] = {
   playCount: true,
   dateAdded: true,
   lastPlayed: false,
+  discNumber: true,
 };
 
 /**

@@ -1,3 +1,4 @@
+import type { Track } from '../../types/dbTypes';
 import type { AlbumGroup } from './albumGrouping';
 import { STATIC_ROW_HEIGHT } from './tableConfig';
 
@@ -31,6 +32,23 @@ const STACK_BELOW_WIDTH = 600;
 export const albumLayoutForWidth = (width: number): AlbumLayout =>
   width < STACK_BELOW_WIDTH ? STACKED : SIDE_BY_SIDE;
 
+/** A song, or the heading above a disc's songs. All are the same height. */
+export type AlbumRow =
+  | { kind: 'disc'; disc: number }
+  | { kind: 'track'; track: Track; /** Within the album. */ index: number };
+
+function albumRows({ isMultiDisc, tracks }: AlbumGroup): AlbumRow[] {
+  const rows: AlbumRow[] = [];
+  let lastDisc: number | null = null;
+  tracks.forEach((track, index) => {
+    const disc = track.discNumber || 1;
+    if (isMultiDisc && disc !== lastDisc) rows.push({ kind: 'disc', disc });
+    lastDisc = disc;
+    rows.push({ kind: 'track', track, index });
+  });
+  return rows;
+}
+
 /**
  * A slice of one album, and the unit of virtualization. Most albums are a
  * single segment; long ones (say, every untagged song) are split so they
@@ -38,46 +56,48 @@ export const albumLayoutForWidth = (width: number): AlbumLayout =>
  */
 export interface AlbumSegment {
   album: AlbumGroup;
-  /** Index within the album of this segment's first track. */
-  start: number;
-  /** Index within the album just past this segment's last track. */
-  end: number;
+  rows: AlbumRow[];
+  /** Position within the album: 0 for the segment with the header. */
+  part: number;
+  isLast: boolean;
 }
 
 // Enough that a full first segment is always taller than the artwork, so
 // the rows of the next one follow on without a gap.
-const TRACKS_PER_SEGMENT = 20;
+const ROWS_PER_SEGMENT = 20;
 
 export function buildAlbumSegments(albums: AlbumGroup[]): AlbumSegment[] {
   const segments: AlbumSegment[] = [];
   albums.forEach((album) => {
-    for (let i = 0; i < album.tracks.length; i += TRACKS_PER_SEGMENT) {
+    const rows = albumRows(album);
+    for (let i = 0; i < rows.length; i += ROWS_PER_SEGMENT) {
       segments.push({
         album,
-        start: i,
-        end: Math.min(i + TRACKS_PER_SEGMENT, album.tracks.length),
+        rows: rows.slice(i, i + ROWS_PER_SEGMENT),
+        part: i / ROWS_PER_SEGMENT,
+        isLast: i + ROWS_PER_SEGMENT >= rows.length,
       });
     }
   });
   return segments;
 }
 
-/** Distance from the top of a segment to its first track. */
-export const segmentTracksTop = (
-  { start }: AlbumSegment,
+/** Distance from the top of a segment to its first row. */
+export const segmentRowsTop = (
+  { part }: AlbumSegment,
   { headerHeight }: AlbumLayout,
-): number => (start === 0 ? ALBUM_PADDING + headerHeight : 0);
+): number => (part === 0 ? ALBUM_PADDING + headerHeight : 0);
 
 export function segmentHeight(
   segment: AlbumSegment,
   layout: AlbumLayout,
 ): number {
-  const { album, start, end } = segment;
-  const tracksBottom =
-    segmentTracksTop(segment, layout) + (end - start) * STATIC_ROW_HEIGHT;
+  const { rows, part, isLast } = segment;
+  const rowsBottom =
+    segmentRowsTop(segment, layout) + rows.length * STATIC_ROW_HEIGHT;
   const content =
-    start === 0
-      ? Math.max(ALBUM_PADDING + layout.artSize, tracksBottom)
-      : tracksBottom;
-  return content + (end === album.tracks.length ? ALBUM_PADDING : 0);
+    part === 0
+      ? Math.max(ALBUM_PADDING + layout.artSize, rowsBottom)
+      : rowsBottom;
+  return content + (isLast ? ALBUM_PADDING : 0);
 }

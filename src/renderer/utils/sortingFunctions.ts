@@ -16,21 +16,25 @@ interface TrackWithOptionalFields {
   lastPlayed?: string | null;
   albumArtist?: string;
   trackNumber?: number | null;
+  discNumber?: number | null;
 }
 
 /**
- * Order tracks within an album. Every album-based sort and the Albums view
- * use this, so an album plays in the same order wherever it's shown. Disc
- * numbers are ignored.
+ * Order tracks within an album: by disc, then track number. Every
+ * album-based sort and the Albums view use this, so an album plays in the
+ * same order wherever it's shown.
  */
-export function sortByTrackNumber(
+export function sortByDiscAndTrack(
   trackA: TrackWithOptionalFields,
   trackB: TrackWithOptionalFields,
   isDescending: boolean,
 ): number {
+  // Files without a disc number belong to the first disc.
+  const discs = (trackA.discNumber || 1) - (trackB.discNumber || 1);
+  if (discs !== 0) return isDescending ? -discs : discs;
+
   const trackANum = trackA.trackNumber ?? null;
   const trackBNum = trackB.trackNumber ?? null;
-
   if (trackANum === null && trackBNum !== null) return isDescending ? 1 : -1;
   if (trackANum !== null && trackBNum === null) return isDescending ? -1 : 1;
   if (trackANum !== null && trackBNum !== null) {
@@ -41,7 +45,7 @@ export function sortByTrackNumber(
 }
 
 /**
- * Sort tracks by artist, then album, then track number
+ * Sort tracks by artist, then album, then disc and track number
  */
 export function sortByArtist(
   trackA: TrackWithOptionalFields,
@@ -66,8 +70,8 @@ export function sortByArtist(
   if (albumA < albumB) return isDescending ? 1 : -1;
   if (albumA > albumB) return isDescending ? -1 : 1;
 
-  // If albums are the same, compare track numbers
-  return sortByTrackNumber(trackA, trackB, isDescending);
+  // If albums are the same, compare discs and track numbers
+  return sortByDiscAndTrack(trackA, trackB, isDescending);
 }
 
 /**
@@ -100,12 +104,12 @@ export function sortByArtistSmart(
   if (albumA < albumB) return isDescending ? 1 : -1;
   if (albumA > albumB) return isDescending ? -1 : 1;
 
-  // If albums are the same, compare track numbers
-  return sortByTrackNumber(trackA, trackB, isDescending);
+  // If albums are the same, compare discs and track numbers
+  return sortByDiscAndTrack(trackA, trackB, isDescending);
 }
 
 /**
- * Sort tracks by album artist, then album, then track number
+ * Sort tracks by album artist, then album, then disc and track number
  */
 export function sortByAlbumArtist(
   trackA: TrackWithOptionalFields,
@@ -130,12 +134,12 @@ export function sortByAlbumArtist(
   if (albumA < albumB) return isDescending ? 1 : -1;
   if (albumA > albumB) return isDescending ? -1 : 1;
 
-  // If albums are the same, compare track numbers
-  return sortByTrackNumber(trackA, trackB, isDescending);
+  // If albums are the same, compare discs and track numbers
+  return sortByDiscAndTrack(trackA, trackB, isDescending);
 }
 
 /**
- * Sort tracks by album, then track number
+ * Sort tracks by album, then disc and track number
  */
 export function sortByAlbum(
   trackA: TrackWithOptionalFields,
@@ -150,8 +154,8 @@ export function sortByAlbum(
   if (albumA < albumB) return isDescending ? 1 : -1;
   if (albumA > albumB) return isDescending ? -1 : 1;
 
-  // If albums are the same, compare track numbers
-  return sortByTrackNumber(trackA, trackB, isDescending);
+  // If albums are the same, compare discs and track numbers
+  return sortByDiscAndTrack(trackA, trackB, isDescending);
 }
 
 /**
@@ -251,6 +255,18 @@ export function sortByLastPlayed(
 }
 
 /**
+ * Sort tracks by disc number, songs without one first
+ */
+export function sortByDisc(
+  trackA: TrackWithOptionalFields,
+  trackB: TrackWithOptionalFields,
+  isDescending: boolean,
+): number {
+  const discs = (trackA.discNumber || 0) - (trackB.discNumber || 0);
+  return isDescending ? -discs : discs;
+}
+
+/**
  * Get the appropriate sorting function based on the field.
  *
  * The optional `opts.sortArtistByAlbumArtist` flag swaps the Artist column's
@@ -285,6 +301,8 @@ export function getSortingFunction(
       return sortByDateAdded;
     case 'lastPlayed':
       return sortByLastPlayed;
+    case 'discNumber':
+      return sortByDisc;
     default:
       return sortByTitle;
   }

@@ -24,6 +24,19 @@ import writeFileAtomic from './atomicWrite';
 
 // Import BrowserWindow for sending events
 
+const DEFAULT_COLUMNS: ColumnVisibility = {
+  title: true,
+  artist: true,
+  album: true,
+  albumArtist: true,
+  genre: true,
+  duration: true,
+  playCount: true,
+  dateAdded: true,
+  lastPlayed: true,
+  discNumber: true,
+};
+
 // Database file path
 // Use separate directories for development and production to prevent settings conflicts
 const getUserDataPath = () => {
@@ -448,25 +461,12 @@ function initDefaultSettings(): void {
         .get() as { count: number };
 
       if (settingsCount && settingsCount.count === 0) {
-        // Default column visibility
-        const defaultColumns: ColumnVisibility = {
-          title: true,
-          artist: true,
-          album: true,
-          albumArtist: true,
-          genre: true,
-          duration: true,
-          playCount: true,
-          dateAdded: true,
-          lastPlayed: true,
-        };
-
         // Default settings
         const defaultSettings: Settings = {
           id: 'app-settings',
           libraryPath: '',
           theme: 'dark',
-          columns: defaultColumns,
+          columns: DEFAULT_COLUMNS,
           lastPlayedSongId: null,
           volume: 1.0,
           columnWidths: null,
@@ -509,24 +509,12 @@ function initDefaultSettings(): void {
       createTables();
 
       // Try again with the table created
-      const defaultColumns: ColumnVisibility = {
-        title: true,
-        artist: true,
-        album: true,
-        albumArtist: true,
-        genre: true,
-        duration: true,
-        playCount: true,
-        dateAdded: true,
-        lastPlayed: true,
-      };
-
       // Default settings
       const defaultSettings: Settings = {
         id: 'app-settings',
         libraryPath: '',
         theme: 'dark',
-        columns: defaultColumns,
+        columns: DEFAULT_COLUMNS,
         lastPlayedSongId: null,
         volume: 1.0,
         columnWidths: null,
@@ -1600,7 +1588,8 @@ function parseSettingsRow(raw: RawSettingsRow): Settings {
     // Narrow the raw TEXT to the `'dark' | 'light'` union; anything
     // unexpected (corrupted row, future value) falls back to 'dark'.
     theme: raw.theme === 'light' ? 'light' : 'dark',
-    columns: JSON.parse(raw.columns),
+    // Settings saved before a column existed don't mention it.
+    columns: { ...DEFAULT_COLUMNS, ...JSON.parse(raw.columns) },
     lastPlayedSongId: raw.lastPlayedSongId || null,
     volume: raw.volume || 1.0,
     columnWidths: parsedColumnWidths,
@@ -1632,17 +1621,7 @@ export function getSettings(): Settings {
         id: 'app-settings',
         libraryPath: '',
         theme: 'dark',
-        columns: {
-          title: true,
-          artist: true,
-          album: true,
-          albumArtist: true,
-          genre: true,
-          duration: true,
-          playCount: true,
-          dateAdded: true,
-          lastPlayed: true,
-        },
+        columns: DEFAULT_COLUMNS,
         lastPlayedSongId: null,
         volume: 1.0,
         columnWidths: null,
@@ -1679,17 +1658,7 @@ export function getSettings(): Settings {
       id: 'app-settings',
       libraryPath: '',
       theme: 'dark',
-      columns: {
-        title: true,
-        artist: true,
-        album: true,
-        albumArtist: true,
-        genre: true,
-        duration: true,
-        playCount: true,
-        dateAdded: true,
-        lastPlayed: true,
-      },
+      columns: DEFAULT_COLUMNS,
       lastPlayedSongId: null,
       volume: 1.0,
       columnWidths: null,

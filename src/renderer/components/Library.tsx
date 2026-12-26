@@ -630,6 +630,7 @@ export default function Library() {
         lastPlayed: track.lastPlayed || undefined,
         albumArtist: track.albumArtist || 'Unknown Album Artist',
         trackNumber: track.trackNumber || null,
+        discNumber: track.discNumber || null,
       };
     });
   }, [tracks, artistFilter, albumFilter]);

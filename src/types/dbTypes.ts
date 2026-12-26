@@ -68,6 +68,7 @@ export interface ColumnVisibility {
   playCount: boolean;
   dateAdded: boolean;
   lastPlayed: boolean;
+  discNumber: boolean;
 }
 
 /**

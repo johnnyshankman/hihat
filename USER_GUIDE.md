@@ -87,7 +87,7 @@ The toolbar at the top of the track list holds all the tools for finding and org
 
 **Sorting:** Click any column header to sort ascending or descending.
 
-**Column visibility:** Right-click any column header to show or hide columns (Title, Artist, Album, Album Artist, Genre, Time, Play Count, Date Added, Last Played).
+**Column visibility:** Right-click any column header to show or hide columns (Title, Artist, Album, Album Artist, Genre, Time, Play Count, Date Added, Last Played, Disc).
 
 ![hihat library with search bar active and Browser panel open at the top](screenshots/usage-search-artist-browser.png)
 

@@ -341,10 +341,11 @@ export default function VirtualTable({
                             dragColumnId !== header.column.id &&
                             onColumnOrderChange
                           ) {
-                            const currentOrder =
-                              columnOrder ||
-                              table.getAllLeafColumns().map((c) => c.id);
-                            const newOrder = [...currentOrder];
+                            // Not `columnOrder`: an order saved before a
+                            // column existed doesn't include it.
+                            const newOrder = table
+                              .getAllLeafColumns()
+                              .map((c) => c.id);
                             const fromIndex = newOrder.indexOf(dragColumnId);
                             const toIndex = newOrder.indexOf(header.column.id);
                             newOrder.splice(

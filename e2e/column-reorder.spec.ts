@@ -182,6 +182,19 @@ test.describe('Column Reorder', () => {
     const artistIdx = headerOrder.indexOf('Artist');
     expect(albumIdx).toBeLessThan(artistIdx);
 
+    // This order was saved before the Disc column existed: it goes last, and
+    // can still be dragged.
+    expect(headerOrder.at(-1)).toBe('Disc');
+    await page
+      .locator('th', { hasText: /^Disc$/ })
+      .dragTo(page.locator('th', { hasText: /^Genre$/ }));
+    await expect
+      .poll(async () => {
+        const order = await getColumnOrder(page);
+        return order.indexOf('Genre') - order.indexOf('Disc');
+      })
+      .toBe(1);
+
     await TestHelpers.closeApp(app);
   });
 

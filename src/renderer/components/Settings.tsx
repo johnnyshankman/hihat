@@ -55,6 +55,7 @@ const COLUMN_OPTIONS: {
   { key: 'playCount', label: 'Play Count' },
   { key: 'dateAdded', label: 'Date Added' },
   { key: 'lastPlayed', label: 'Last Played' },
+  { key: 'discNumber', label: 'Disc' },
 ];
 
 const captionSx = {
