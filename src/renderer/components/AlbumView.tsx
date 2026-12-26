@@ -258,7 +258,7 @@ export default function AlbumView({
   useImperativeHandle(ref, () => ({ scrollToTrack }));
 
   // The track nearest the middle of the screen, kept so the user's place
-  // survives a layout change here and a switch to another view.
+  // survives a layout change here and a trip to another view.
   const middleTrackId = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (middleTrackId.current) scrollToTrack(middleTrackId.current);
@@ -286,7 +286,9 @@ export default function AlbumView({
   });
   useEffect(
     () => () => {
-      useLibraryStore.getState().setLastViewedTrackId(middleTrackId.current);
+      useLibraryStore
+        .getState()
+        .setLastViewedTrackId('albums', middleTrackId.current);
     },
     [],
   );

@@ -20,7 +20,7 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
   // ── State ───────────────────────────────────────────────────────
   selectedPlaylistId: null,
   selectedTrackId: null,
-  lastViewedTrackId: null,
+  lastViewedTrackIds: { table: null, albums: null },
 
   libraryViewState: {
     sorting: [{ id: 'albumArtist', desc: false }],
@@ -78,8 +78,10 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
     set({ playlistViewState: { sorting, filtering, playlistId } });
   },
 
-  setLastViewedTrackId: (trackId: string | null) => {
-    set({ lastViewedTrackId: trackId });
+  setLastViewedTrackId: (view, trackId) => {
+    set((state) => ({
+      lastViewedTrackIds: { ...state.lastViewedTrackIds, [view]: trackId },
+    }));
   },
 
   setBrowserFilter: (viewId, filter) => {

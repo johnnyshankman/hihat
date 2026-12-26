@@ -1,5 +1,5 @@
 import { Gapless5 } from '@regosen/gapless-5';
-import { Track, Playlist } from '../../types/dbTypes';
+import { Playlist, Settings, Track } from '../../types/dbTypes';
 
 // Define the notification type
 export interface Notification {
@@ -33,7 +33,9 @@ export interface LibraryStore {
   // ── UI / view state ─────────────────────────────────────────────
   selectedPlaylistId: string | null;
   selectedTrackId: string | null;
-  lastViewedTrackId: string | null;
+  // Where Songs and Albums were each scrolled to: the song in the middle of
+  // the screen, or null at the top. Separate, so neither moves the other.
+  lastViewedTrackIds: Record<Settings['libraryViewMode'], string | null>;
 
   libraryViewState: {
     sorting: any;
@@ -66,7 +68,10 @@ export interface LibraryStore {
     filtering: string,
     playlistId: string | null,
   ) => void;
-  setLastViewedTrackId: (trackId: string | null) => void;
+  setLastViewedTrackId: (
+    view: Settings['libraryViewMode'],
+    trackId: string | null,
+  ) => void;
 
   setBrowserFilter: (viewId: string, filter: BrowserFilter) => void;
   clearBrowserFilter: (viewId: string) => void;

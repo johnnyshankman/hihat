@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -53,6 +53,45 @@ test.describe('Albums view', () => {
     await page.locator('[data-playlist-id="playlist-1"]').click();
     await TestHelpers.waitForTrackCount(page, 3);
     await expect(albumView(page)).toHaveCount(0);
+
+    await TestHelpers.closeApp(app);
+  });
+
+  test('Songs and Albums keep separate positions and selections', async () => {
+    const { app, page } = await TestHelpers.launchApp();
+    const songs = page.getByTestId('vt-container');
+    const scrollTop = (view: Locator) => view.evaluate((el) => el.scrollTop);
+    const scrollTo = (view: Locator, top: number) =>
+      view.evaluate((el, value) => {
+        el.scrollTop = value;
+      }, top);
+    // Positions are kept to the nearest song, so allow a couple of rows.
+    const expectNear = async (view: Locator, top: number) => {
+      await expect
+        .poll(async () => Math.abs((await scrollTop(view)) - top))
+        .toBeLessThan(50);
+    };
+
+    await scrollTo(songs, 2000);
+    await songs.locator('[data-track-id]').nth(20).click();
+    await expect(page.locator('.vt-row-selected')).toHaveCount(1);
+    // The click may have scrolled its row into view.
+    const songsTop = await scrollTop(songs);
+    expect(songsTop).toBeGreaterThan(500);
+    await page.getByTestId('nav-albums').click();
+    await expect(albumView(page)).toBeVisible();
+    // Long enough for a stray scroll meant for Songs to land here.
+    await page.waitForTimeout(500);
+    expect(await scrollTop(albumView(page))).toBe(0);
+    await expect(page.locator('.vt-row-selected')).toHaveCount(0);
+
+    await scrollTo(albumView(page), 7000);
+    await page.locator('[data-playlist-id="playlist-1"]').click();
+    await TestHelpers.waitForTrackCount(page, 3);
+    await page.getByTestId('nav-library').click();
+    await expectNear(songs, songsTop);
+    await page.getByTestId('nav-albums').click();
+    await expectNear(albumView(page), 7000);
 
     await TestHelpers.closeApp(app);
   });
