@@ -2,6 +2,7 @@ import { groupTracksByAlbum } from '../renderer/utils/albumGrouping';
 import {
   albumLayoutForWidth,
   buildAlbumSegments,
+  rowHeight,
   segmentHeight,
 } from '../renderer/utils/albumLayout';
 import type { Track } from '../types/dbTypes';
@@ -101,5 +102,7 @@ describe('buildAlbumSegments', () => {
     expect(
       segment.rows.map((r) => (r.kind === 'disc' ? r.disc : r.track.id)),
     ).toEqual([1, 'a', 'b', 2, 'c']);
+    // Only a heading with a disc above it needs space to set it apart.
+    expect(segment.rows.map(rowHeight)).toEqual([22, 22, 22, 28, 22]);
   });
 });

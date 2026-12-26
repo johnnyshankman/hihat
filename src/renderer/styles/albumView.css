@@ -120,6 +120,10 @@
   text-overflow: ellipsis;
 }
 
+/*
+ * Three text styles in all: the title, then one size for everything else in
+ * primary (artist, songs) or secondary (details, discs, numbers, times).
+ */
 .album-title {
   margin: 0;
   font-size: 18px;
@@ -130,13 +134,13 @@
 }
 
 .album-artist {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 20px;
   color: var(--vt-text-primary);
 }
 
 .album-details {
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 18px;
   color: var(--vt-text-secondary);
 }
@@ -146,14 +150,27 @@
   right: 0;
 }
 
+/* On the songs' grid: a record in the number column, the label over titles. */
 .album-disc {
+  display: flex;
+  align-items: flex-end;
   margin: 0;
   padding: 0 8px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 400;
   line-height: 22px;
   color: var(--vt-text-secondary);
   user-select: none;
+}
+
+/*
+ * Centered over the first digit of the track numbers. Dimmed because a solid
+ * shape looks brighter than thin text of the same color: this makes the icon
+ * and its label look alike.
+ */
+.album-disc svg {
+  margin: 0 17px 4px -3px;
+  opacity: 0.7;
 }
 
 .album-track {
@@ -172,9 +189,12 @@
   text-overflow: ellipsis;
 }
 
+/* Left-aligned to line up with the album title. */
 .album-track-number {
-  flex: 0 0 28px;
-  text-align: right;
+  flex: 0 0 16px;
+  min-width: 0;
+  /* Fits two digits; a third runs into the gap instead of being cut off. */
+  overflow: visible;
   font-variant-numeric: tabular-nums;
   color: var(--vt-text-secondary);
 }

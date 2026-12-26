@@ -15,6 +15,7 @@ import {
   MenuItem,
   Tooltip,
 } from '@mui/material';
+import AlbumIcon from '@mui/icons-material/Album';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import ImageIcon from '@mui/icons-material/Image';
@@ -35,14 +36,13 @@ import {
   ALBUM_PADDING,
   albumLayoutForWidth,
   buildAlbumSegments,
+  rowHeight,
   segmentHeight,
   segmentRowsTop,
   type AlbumLayout,
-  type AlbumRow,
   type AlbumSegment,
 } from '../utils/albumLayout';
 import { formatDuration } from '../utils/formatters';
-import { STATIC_ROW_HEIGHT } from '../utils/tableConfig';
 import startTrackDrag from '../utils/trackDrag';
 import AlbumMetadataDialog from './AlbumMetadataDialog';
 import ConfirmationDialog from './ConfirmationDialog';
@@ -243,11 +243,15 @@ export default function AlbumView({
     if (index === -1) return;
     const segment = segments[index];
     const row = rowOf(segment);
+    const rowTop = segment.rows
+      .slice(0, row)
+      .reduce(
+        (top, r) => top + rowHeight(r),
+        virtualizer.measurementsCache[index].start +
+          segmentRowsTop(segment, layout),
+      );
     container.scrollTop =
-      virtualizer.measurementsCache[index].start +
-      segmentRowsTop(segment, layout) +
-      (row + 0.5) * STATIC_ROW_HEIGHT -
-      container.clientHeight / 2;
+      rowTop + rowHeight(segment.rows[row]) / 2 - container.clientHeight / 2;
   };
   useImperativeHandle(ref, () => ({ scrollToTrack }));
 
@@ -271,17 +275,16 @@ export default function AlbumView({
     const item = virtualizer.getVirtualItemForOffset(middle);
     if (!item) return;
     const segment = segments[item.index];
-    const row = Math.floor(
-      (middle - item.start - segmentRowsTop(segment, layout)) /
-        STATIC_ROW_HEIGHT,
-    );
     // Above the rows counts as the first song, below as the last, and a disc
     // heading as the song under it.
-    const isTrack = (r: AlbumRow) => r.kind === 'track';
-    const nearest =
-      segment.rows.slice(Math.max(0, row)).find(isTrack) ??
-      segment.rows.filter(isTrack).at(-1);
-    if (nearest?.kind === 'track') middleTrackId.current = nearest.track.id;
+    let bottom = item.start + segmentRowsTop(segment, layout);
+    let nearest: string | null = null;
+    segment.rows.some((row) => {
+      bottom += rowHeight(row);
+      if (row.kind === 'track') nearest = row.track.id;
+      return row.kind === 'track' && bottom > middle;
+    });
+    middleTrackId.current = nearest;
   });
   useEffect(
     () => () => {
@@ -381,7 +384,12 @@ export default function AlbumView({
                     {rows.map((row) => {
                       if (row.kind === 'disc') {
                         return (
-                          <h4 key={`disc-${row.disc}`} className="album-disc">
+                          <h4
+                            key={`disc-${row.disc}`}
+                            className="album-disc"
+                            style={{ height: rowHeight(row) }}
+                          >
+                            <AlbumIcon aria-hidden sx={{ fontSize: 14 }} />
                             Disc {row.disc}
                           </h4>
                         );

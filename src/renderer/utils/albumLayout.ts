@@ -32,17 +32,25 @@ const STACK_BELOW_WIDTH = 600;
 export const albumLayoutForWidth = (width: number): AlbumLayout =>
   width < STACK_BELOW_WIDTH ? STACKED : SIDE_BY_SIDE;
 
-/** A song, or the heading above a disc's songs. All are the same height. */
+/** A song, or the heading above a disc's songs. */
 export type AlbumRow =
-  | { kind: 'disc'; disc: number }
+  | { kind: 'disc'; disc: number; /** Tops the album. */ isFirst: boolean }
   | { kind: 'track'; track: Track; /** Within the album. */ index: number };
+
+/** Space between a disc's heading and the disc before it. */
+const DISC_GAP = 6;
+
+export const rowHeight = (row: AlbumRow): number =>
+  STATIC_ROW_HEIGHT + (row.kind === 'disc' && !row.isFirst ? DISC_GAP : 0);
 
 function albumRows({ isMultiDisc, tracks }: AlbumGroup): AlbumRow[] {
   const rows: AlbumRow[] = [];
   let lastDisc: number | null = null;
   tracks.forEach((track, index) => {
     const disc = track.discNumber || 1;
-    if (isMultiDisc && disc !== lastDisc) rows.push({ kind: 'disc', disc });
+    if (isMultiDisc && disc !== lastDisc) {
+      rows.push({ kind: 'disc', disc, isFirst: index === 0 });
+    }
     lastDisc = disc;
     rows.push({ kind: 'track', track, index });
   });
@@ -93,8 +101,10 @@ export function segmentHeight(
   layout: AlbumLayout,
 ): number {
   const { rows, part, isLast } = segment;
-  const rowsBottom =
-    segmentRowsTop(segment, layout) + rows.length * STATIC_ROW_HEIGHT;
+  const rowsBottom = rows.reduce(
+    (bottom, row) => bottom + rowHeight(row),
+    segmentRowsTop(segment, layout),
+  );
   const content =
     part === 0
       ? Math.max(ALBUM_PADDING + layout.artSize, rowsBottom)
