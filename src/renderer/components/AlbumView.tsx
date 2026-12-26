@@ -164,13 +164,6 @@ function AlbumHeader({ album, layout, onOpenMenu, onPlay }: AlbumHeaderProps) {
   );
 }
 
-function trackNumberLabel(track: Track, album: AlbumGroup): string {
-  if (track.trackNumber == null) return '';
-  return album.isMultiDisc
-    ? `${track.discNumber || 1}-${track.trackNumber}`
-    : String(track.trackNumber);
-}
-
 interface AlbumViewProps {
   albums: AlbumGroup[];
   browserPanel: React.ReactNode;
@@ -399,7 +392,7 @@ export default function AlbumView({
                         }
                       >
                         <span className="album-track-number">
-                          {trackNumberLabel(track, album)}
+                          {track.trackNumber}
                         </span>
                         <span className="album-track-title">
                           {track.title || 'Unknown Title'}

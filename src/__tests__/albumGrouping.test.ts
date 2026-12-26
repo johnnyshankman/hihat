@@ -33,8 +33,8 @@ const track = (overrides: Partial<Track>): Track => ({
 describe('groupTracksByAlbum', () => {
   it('groups case and whitespace variants by album artist and album', () => {
     const groups = groupTracksByAlbum([
-      track({ id: '2', title: 'Second', album: ' Album ' }),
-      track({ id: '1', title: 'First', album: 'album' }),
+      track({ id: '2', title: 'Second', album: ' Album ', trackNumber: 2 }),
+      track({ id: '1', title: 'First', album: 'album', trackNumber: 1 }),
       track({ id: '3', albumArtist: 'Other Artist' }),
     ]);
 
@@ -56,29 +56,14 @@ describe('groupTracksByAlbum', () => {
     });
   });
 
-  it('sorts multi-disc tracks before track number and title', () => {
-    const groups = groupTracksByAlbum([
-      track({ id: '2', title: 'Second disc', discNumber: 2, trackNumber: 1 }),
-      track({ id: '1', title: 'First disc', discNumber: 1, trackNumber: 2 }),
-      track({ id: '3', title: 'First track', discNumber: 1, trackNumber: 1 }),
-    ]);
-
-    expect(groups[0].tracks.map((item) => item.title)).toEqual([
-      'First track',
-      'First disc',
-      'Second disc',
-    ]);
-  });
-
-  it('files songs without a disc number under disc 1', () => {
+  it('orders tracks by number like the Songs view, ignoring discs', () => {
     const [album] = groupTracksByAlbum([
-      track({ id: 'd2', discNumber: 2, trackNumber: 1 }),
-      track({ id: 'none', discNumber: null, trackNumber: 2 }),
-      track({ id: 'd1', discNumber: 1, trackNumber: 1 }),
+      track({ id: 'd1n3', discNumber: 1, trackNumber: 3 }),
+      track({ id: 'd2n3', discNumber: 2, trackNumber: 3 }),
+      track({ id: 'd6n2', discNumber: 6, trackNumber: 2 }),
     ]);
 
-    expect(album.tracks.map((item) => item.id)).toEqual(['d1', 'none', 'd2']);
-    expect(album.isMultiDisc).toBe(true);
+    expect(album.tracks.map(({ id }) => id)).toEqual(['d6n2', 'd1n3', 'd2n3']);
   });
 });
 

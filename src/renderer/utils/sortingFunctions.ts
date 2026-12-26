@@ -19,6 +19,28 @@ interface TrackWithOptionalFields {
 }
 
 /**
+ * Order tracks within an album. Every album-based sort and the Albums view
+ * use this, so an album plays in the same order wherever it's shown. Disc
+ * numbers are ignored.
+ */
+export function sortByTrackNumber(
+  trackA: TrackWithOptionalFields,
+  trackB: TrackWithOptionalFields,
+  isDescending: boolean,
+): number {
+  const trackANum = trackA.trackNumber ?? null;
+  const trackBNum = trackB.trackNumber ?? null;
+
+  if (trackANum === null && trackBNum !== null) return isDescending ? 1 : -1;
+  if (trackANum !== null && trackBNum === null) return isDescending ? -1 : 1;
+  if (trackANum !== null && trackBNum !== null) {
+    if (trackANum < trackBNum) return isDescending ? 1 : -1;
+    if (trackANum > trackBNum) return isDescending ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
  * Sort tracks by artist, then album, then track number
  */
 export function sortByArtist(
@@ -32,11 +54,9 @@ export function sortByArtist(
   const normalizedArtistB =
     trackB.artist?.toLowerCase().replace(/^the /, '') || '';
 
-  // Get album and track values
+  // Get album values
   const albumA = trackA.album?.toLowerCase() || '';
   const albumB = trackB.album?.toLowerCase() || '';
-  const trackANum = trackA.trackNumber ?? null;
-  const trackBNum = trackB.trackNumber ?? null;
 
   // Compare artists
   if (normalizedArtistA < normalizedArtistB) return isDescending ? 1 : -1;
@@ -47,15 +67,7 @@ export function sortByArtist(
   if (albumA > albumB) return isDescending ? -1 : 1;
 
   // If albums are the same, compare track numbers
-  if (trackANum === null && trackBNum !== null) return isDescending ? 1 : -1;
-  if (trackANum !== null && trackBNum === null) return isDescending ? -1 : 1;
-  if (trackANum !== null && trackBNum !== null) {
-    if (trackANum < trackBNum) return isDescending ? 1 : -1;
-    if (trackANum > trackBNum) return isDescending ? -1 : 1;
-  }
-
-  // If everything is equal, return 0
-  return 0;
+  return sortByTrackNumber(trackA, trackB, isDescending);
 }
 
 /**
@@ -76,11 +88,9 @@ export function sortByArtistSmart(
   const normalizedArtistA = primaryA.toLowerCase().replace(/^the /, '');
   const normalizedArtistB = primaryB.toLowerCase().replace(/^the /, '');
 
-  // Get album and track values
+  // Get album values
   const albumA = trackA.album?.toLowerCase() || '';
   const albumB = trackB.album?.toLowerCase() || '';
-  const trackANum = trackA.trackNumber ?? null;
-  const trackBNum = trackB.trackNumber ?? null;
 
   // Compare primary keys
   if (normalizedArtistA < normalizedArtistB) return isDescending ? 1 : -1;
@@ -91,15 +101,7 @@ export function sortByArtistSmart(
   if (albumA > albumB) return isDescending ? -1 : 1;
 
   // If albums are the same, compare track numbers
-  if (trackANum === null && trackBNum !== null) return isDescending ? 1 : -1;
-  if (trackANum !== null && trackBNum === null) return isDescending ? -1 : 1;
-  if (trackANum !== null && trackBNum !== null) {
-    if (trackANum < trackBNum) return isDescending ? 1 : -1;
-    if (trackANum > trackBNum) return isDescending ? -1 : 1;
-  }
-
-  // If everything is equal, return 0
-  return 0;
+  return sortByTrackNumber(trackA, trackB, isDescending);
 }
 
 /**
@@ -116,11 +118,9 @@ export function sortByAlbumArtist(
   const normalizedArtistB =
     trackB.albumArtist?.toLowerCase().replace(/^the /, '') || '';
 
-  // Get album and track values
+  // Get album values
   const albumA = trackA.album?.toLowerCase() || '';
   const albumB = trackB.album?.toLowerCase() || '';
-  const trackANum = trackA.trackNumber ?? null;
-  const trackBNum = trackB.trackNumber ?? null;
 
   // Compare album artists
   if (normalizedArtistA < normalizedArtistB) return isDescending ? 1 : -1;
@@ -131,15 +131,7 @@ export function sortByAlbumArtist(
   if (albumA > albumB) return isDescending ? -1 : 1;
 
   // If albums are the same, compare track numbers
-  if (trackANum === null && trackBNum !== null) return isDescending ? 1 : -1;
-  if (trackANum !== null && trackBNum === null) return isDescending ? -1 : 1;
-  if (trackANum !== null && trackBNum !== null) {
-    if (trackANum < trackBNum) return isDescending ? 1 : -1;
-    if (trackANum > trackBNum) return isDescending ? -1 : 1;
-  }
-
-  // If everything is equal, return 0
-  return 0;
+  return sortByTrackNumber(trackA, trackB, isDescending);
 }
 
 /**
@@ -150,26 +142,16 @@ export function sortByAlbum(
   trackB: TrackWithOptionalFields,
   isDescending: boolean,
 ): number {
-  // Get album and track values
+  // Get album values
   const albumA = trackA.album?.toLowerCase() || '';
   const albumB = trackB.album?.toLowerCase() || '';
-  const trackANum = trackA.trackNumber ?? null;
-  const trackBNum = trackB.trackNumber ?? null;
 
   // Compare albums
   if (albumA < albumB) return isDescending ? 1 : -1;
   if (albumA > albumB) return isDescending ? -1 : 1;
 
   // If albums are the same, compare track numbers
-  if (trackANum === null && trackBNum !== null) return isDescending ? 1 : -1;
-  if (trackANum !== null && trackBNum === null) return isDescending ? -1 : 1;
-  if (trackANum !== null && trackBNum !== null) {
-    if (trackANum < trackBNum) return isDescending ? 1 : -1;
-    if (trackANum > trackBNum) return isDescending ? -1 : 1;
-  }
-
-  // If everything is equal, return 0
-  return 0;
+  return sortByTrackNumber(trackA, trackB, isDescending);
 }
 
 /**

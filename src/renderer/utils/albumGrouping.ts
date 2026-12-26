@@ -1,12 +1,12 @@
 import type { Track } from '../../types/dbTypes';
 import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
+import { sortByTrackNumber } from './sortingFunctions';
 
 export interface AlbumGroup {
   key: string;
   artist: string;
   album: string;
   tracks: Track[];
-  isMultiDisc: boolean;
   /** Some track is credited to someone other than the album artist. */
   hasGuestArtists: boolean;
 }
@@ -18,27 +18,9 @@ const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
 /** Ignore a leading "The", as the track table and browser panel do. */
 const sortName = (name: string) => name.replace(/^the /i, '');
 
-/** Lower numbers first, missing numbers last. */
-function compareNumbers(a: number | null, b: number | null): number {
-  if (a === b) return 0;
-  if (a == null) return 1;
-  if (b == null) return -1;
-  return a - b;
-}
-
-function compareAlbumTracks(a: Track, b: Track): number {
-  return (
-    // Files without a disc number belong to the first disc.
-    (a.discNumber || 1) - (b.discNumber || 1) ||
-    compareNumbers(a.trackNumber, b.trackNumber) ||
-    collator.compare(a.title, b.title) ||
-    collator.compare(a.filePath, b.filePath)
-  );
-}
-
 /**
  * Group tracks into albums, ignoring case and stray spaces in the tags.
- * Albums are ordered by artist then title; tracks by disc then number.
+ * Albums are ordered by artist then title; tracks as in the Songs view.
  */
 export function groupTracksByAlbum(tracks: Track[]): AlbumGroup[] {
   const groups = new Map<string, AlbumGroup>();
@@ -55,7 +37,6 @@ export function groupTracksByAlbum(tracks: Track[]): AlbumGroup[] {
         artist,
         album,
         tracks: [track],
-        isMultiDisc: false,
         hasGuestArtists: false,
       });
     }
@@ -63,8 +44,7 @@ export function groupTracksByAlbum(tracks: Track[]): AlbumGroup[] {
 
   const albums = Array.from(groups.values(), (group) => ({
     ...group,
-    tracks: group.tracks.sort(compareAlbumTracks),
-    isMultiDisc: group.tracks.some((t) => (t.discNumber || 1) > 1),
+    tracks: group.tracks.sort((a, b) => sortByTrackNumber(a, b, false)),
     hasGuestArtists: group.tracks.some(
       (t) => collator.compare(t.artist.trim(), group.artist) !== 0,
     ),
