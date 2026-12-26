@@ -130,6 +130,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             state.playbackContextBrowserFilter?.artist || null,
             state.shuffleHistory,
             state.playbackContextBrowserFilter?.album || null,
+            state.playbackSourcePlaylistId,
             excludeIds,
           ) ?? null
         );
@@ -451,6 +452,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             browserFilter.artist,
             state.shuffleHistory,
             browserFilter.album,
+            playlistId,
           );
 
           syncPlayerQueue(state.player, {
@@ -590,6 +592,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
               artistFilter,
               state.shuffleHistory,
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             if (!nextSong) {
@@ -672,6 +675,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
                 Boolean,
               ),
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             flushPlaybackTracking(state);
@@ -723,6 +727,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             artistFilter,
             state.shuffleHistory,
             albumFilter,
+            state.playbackSourcePlaylistId,
           );
 
           if (!nextSong) {
@@ -738,6 +743,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             artistFilter,
             state.shuffleHistory,
             albumFilter,
+            state.playbackSourcePlaylistId,
           );
 
           flushPlaybackTracking(state);
@@ -884,6 +890,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
               [], // Empty shuffle history since we handle it above
               artistFilter,
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             if (!previousSong) {
@@ -1408,6 +1415,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
               artistFilter,
               state.shuffleHistory,
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             if (!nextSong) {
@@ -1523,6 +1531,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             artistFilter,
             state.shuffleHistory,
             albumFilter,
+            state.playbackSourcePlaylistId,
           );
 
           if (!nextSong) {

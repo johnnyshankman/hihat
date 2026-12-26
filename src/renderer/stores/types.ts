@@ -41,11 +41,6 @@ export interface LibraryStore {
     sorting: any;
     filtering: string;
   };
-  playlistViewState: {
-    sorting: any;
-    filtering: string;
-    playlistId: string | null;
-  };
 
   // Per-view browser filters (keyed by 'library' or playlist ID)
   browserFilters: Record<string, BrowserFilter>;
@@ -63,11 +58,6 @@ export interface LibraryStore {
   selectTrack: (trackId: string | null) => void;
 
   updateLibraryViewState: (sorting: any, filtering: string) => void;
-  updatePlaylistViewState: (
-    sorting: any,
-    filtering: string,
-    playlistId: string | null,
-  ) => void;
   setLastViewedTrackId: (
     view: Settings['libraryViewMode'],
     trackId: string | null,

@@ -7,6 +7,9 @@ import { groupTracksByAlbum } from './albumGrouping';
 import { getSortingFunction } from './sortingFunctions';
 import { filterTracks } from './trackFilters';
 
+/** How a playlist is sorted until the user picks a column. */
+export const DEFAULT_PLAYLIST_SORTING = [{ id: 'albumArtist', desc: false }];
+
 // Define MediaImage interface for TypeScript
 interface MediaImage {
   src: string;
@@ -28,18 +31,24 @@ export function getFilePathFromTrackUrl(trackUrl: string): string {
  * Gets filtered and sorted track IDs based on the current view state
  *
  * @param playbackSource - The source of playback ('library' or 'playlist')
- * @param artistFilter - Optional artist filter to apply (only for library source)
+ * @param artistFilter - Optional artist filter to apply
+ * @param albumFilter - Optional album filter to apply
+ * @param playlistId - The playlist to read when the source is 'playlist'.
+ *   Playback must pass the playlist it started from, which isn't
+ *   necessarily the one on screen.
  * @returns An array of track IDs in the correct order based on filtering and sorting
  */
 export const getFilteredAndSortedTrackIds = (
   playbackSource: 'library' | 'playlist',
   artistFilter?: string | null,
   albumFilter?: string | null,
+  playlistId?: string | null,
 ): string[] => {
   // View state (filter / sort) lives in libraryStore as UI state.
   // Tracks and playlists are server state owned by TanStack Query —
   // read via the queryClient snapshot helpers from non-React code.
-  const { libraryViewState, playlistViewState } = useLibraryStore.getState();
+  const { libraryViewState, playlistSortPreferences, searchFilters } =
+    useLibraryStore.getState();
   const tracks = getTracksSnapshot()?.tracks ?? [];
   const playlists = getPlaylistsSnapshot() ?? [];
   // Read the Artist-column sort preference here so next/prev-track
@@ -81,16 +90,11 @@ export const getFilteredAndSortedTrackIds = (
     // Get the track IDs
     trackIds = sortedTracks.map((t) => t.id);
   } else if (playbackSource === 'playlist') {
-    // Get the current playlist
-    const currentPlaylist = playlists.find(
-      (p) => p.id === playlistViewState.playlistId,
-    );
+    const playlist = playlists.find((p) => p.id === playlistId);
+    // Deleted, possibly while it was playing: nothing left to play from it.
+    if (!playlist) return [];
 
-    if (!currentPlaylist) {
-      throw new Error('Playlist not found');
-    }
-
-    const playlistTrackIds = [...currentPlaylist.trackIds];
+    const playlistTrackIds = [...playlist.trackIds];
     const playlistTracks = playlistTrackIds
       .map((id) => tracks.find((t) => t.id === id))
       .filter((track): track is Track => !!track);
@@ -98,14 +102,17 @@ export const getFilteredAndSortedTrackIds = (
       ...filterTracks(playlistTracks, {
         artist: artistFilter,
         album: albumFilter,
-        search: playlistViewState.filtering,
+        search: searchFilters[playlist.id],
       }),
     ];
 
-    // Apply sorting from playlist view
-    if (playlistViewState.sorting && playlistViewState.sorting.length > 0) {
-      const sortConfig = playlistViewState.sorting[0];
-      const { id: sortField, desc: isDescending } = sortConfig;
+    // Apply the playlist's own sorting
+    const sorting =
+      playlistSortPreferences[playlist.id] ??
+      playlist.sortPreference ??
+      DEFAULT_PLAYLIST_SORTING;
+    if (sorting.length > 0) {
+      const { id: sortField, desc: isDescending } = sorting[0];
 
       // Use our custom sorting functions
       const sortFn = getSortingFunction(sortField, sortOpts);
@@ -140,6 +147,7 @@ export const findNextSong = (
   artistFilter?: string | null,
   shuffleHistory?: Track[],
   albumFilter?: string | null,
+  playlistId?: string | null,
   excludeIds?: Set<string>,
 ): Track | undefined => {
   if (!currentTrackId) return undefined;
@@ -152,6 +160,7 @@ export const findNextSong = (
     playbackSource,
     artistFilter,
     albumFilter,
+    playlistId,
   );
 
   // Drop excluded (e.g. just-deleted) tracks from the candidate list, but
@@ -272,6 +281,7 @@ export const findPreviousSong = (
   shuffleHistory?: Track[],
   artistFilter?: string | null,
   albumFilter?: string | null,
+  playlistId?: string | null,
 ): Track | undefined => {
   if (!currentTrackId) return undefined;
 
@@ -288,6 +298,7 @@ export const findPreviousSong = (
     playbackSource,
     artistFilter,
     albumFilter,
+    playlistId,
   );
 
   // find the current index of the current track
@@ -319,6 +330,7 @@ export type CanGoInputs = Pick<
   | 'shuffleHistory'
   | 'shuffleHistoryPosition'
   | 'playbackSource'
+  | 'playbackSourcePlaylistId'
   | 'playbackContextBrowserFilter'
 >;
 
@@ -354,6 +366,7 @@ export const computeCanGoNext = (s: CanGoInputs): boolean => {
       artistFilter,
       s.shuffleHistory,
       albumFilter,
+      s.playbackSourcePlaylistId,
     ) !== undefined
   );
 };

@@ -42,7 +42,10 @@ import {
   getCommonColumnDefs,
   type TableData,
 } from '../utils/tableConfig';
-import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
+import {
+  DEFAULT_PLAYLIST_SORTING,
+  getFilteredAndSortedTrackIds,
+} from '../utils/trackSelectionUtils';
 import { filterTracks } from '../utils/trackFilters';
 import { calculateTotalHours } from '../utils/formatters';
 import { duration, easing, fadeIn } from '../styles/motion';
@@ -57,12 +60,6 @@ const searchExpandAnimation = keyframes`
     opacity: 1;
   }
 `;
-
-// Stable module-level default so selector fallbacks return the same
-// reference on every render, preventing spurious Zustand re-renders.
-const DEFAULT_PLAYLIST_SORTING: SortingState = [
-  { id: 'albumArtist', desc: false },
-];
 
 // Stable empty arrays for the TQ cache fallbacks (avoids allocating a
 // fresh [] every render when the cache hasn't loaded yet).
@@ -96,8 +93,6 @@ export default function Playlists() {
   );
   const setSearchFilter = useLibraryStore((state) => state.setSearchFilter);
 
-  // Read via selectors; setPlaylistSortPreference and setSearchFilter
-  // fan out to playlistViewState, so this component just writes.
   const persistedSorting = useLibraryStore((state) => {
     const pid = state.selectedPlaylistId;
     if (!pid) return DEFAULT_PLAYLIST_SORTING;
@@ -253,9 +248,6 @@ export default function Playlists() {
   }, [selectedPlaylistId, playlists, tracksData]);
 
   const handlePlayTrack = (trackId: string) => {
-    // No manual updatePlaylistViewState call needed — the store keeps
-    // playlistViewState in sync via selectPlaylist / setSearchFilter /
-    // setPlaylistSortPreference fan-outs.
     playTrack(trackId, 'playlist', selectedPlaylistId);
   };
 
@@ -377,7 +369,12 @@ export default function Playlists() {
     }
 
     if (trackIndex === -1) {
-      const trackIds = getFilteredAndSortedTrackIds('playlist');
+      const trackIds = getFilteredAndSortedTrackIds(
+        'playlist',
+        null,
+        null,
+        useLibraryStore.getState().selectedPlaylistId,
+      );
       trackIndex = trackIds.indexOf(trackId);
     }
 
@@ -483,12 +480,14 @@ export default function Playlists() {
       )
         return;
 
-      // After setSearchFilter's fan-out, playlistViewState.filtering is
-      // '' and playlistViewState.playlistId is pid, so getFilteredAnd
-      // SortedTrackIds returns exactly what's visible post-clear.
       const af = libState.browserFilters[pid]?.artist ?? null;
       const alf = libState.browserFilters[pid]?.album ?? null;
-      const visibleTrackIds = getFilteredAndSortedTrackIds('playlist', af, alf);
+      const visibleTrackIds = getFilteredAndSortedTrackIds(
+        'playlist',
+        af,
+        alf,
+        pid,
+      );
       if (!visibleTrackIds.includes(playState.currentTrack.id)) return;
 
       setTimeout(() => {

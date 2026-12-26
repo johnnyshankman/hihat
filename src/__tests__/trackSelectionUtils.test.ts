@@ -61,18 +61,13 @@ const makeTrack = (overrides: Partial<Track>): Track => ({
  * slice — only the ones the test actually depends on.
  *
  * Title-sort default matches the test data shape (tracks identified by
- * letter titles); override `libraryViewState` / `playlistViewState` for
- * tests that exercise filtering or playlist selection.
+ * letter titles); override `libraryViewState` for tests that exercise
+ * filtering.
  */
 const seedLibrary = (overrides: {
   tracks?: Track[];
   playlists?: Playlist[];
   libraryViewState?: { sorting: any; filtering: string };
-  playlistViewState?: {
-    sorting: any;
-    filtering: string;
-    playlistId: string | null;
-  };
 }) => {
   // Tracks and playlists are TanStack Query server state, so seed the
   // cache directly — that's what trackSelectionUtils reads via
@@ -84,17 +79,15 @@ const seedLibrary = (overrides: {
   });
   queryClient.setQueryData(queryKeys.playlists, overrides.playlists ?? []);
 
-  // View-state (filter / sort / selected playlist) lives in Zustand.
+  // View-state (filter / sort) lives in Zustand.
   useLibraryStore.setState({
     libraryViewState: overrides.libraryViewState ?? {
       sorting: [{ id: 'title', desc: false }],
       filtering: '',
     },
-    playlistViewState: overrides.playlistViewState ?? {
-      sorting: [{ id: 'title', desc: false }],
-      filtering: '',
-      playlistId: null,
-    },
+    selectedPlaylistId: null,
+    playlistSortPreferences: {},
+    searchFilters: {},
   });
 };
 
@@ -182,44 +175,63 @@ describe('getFilteredAndSortedTrackIds — library source', () => {
 });
 
 describe('getFilteredAndSortedTrackIds — playlist source', () => {
-  test('returns playlist tracks in declared order, sorted by view state', () => {
-    const playlist: Playlist = {
-      id: 'pl1',
-      name: 'My List',
-      isSmart: false,
-      smartPlaylistId: null,
-      ruleSet: null,
-      trackIds: ['3', '1', '2'],
-      sortPreference: null,
-    };
+  const playlist = (overrides: Partial<Playlist>): Playlist => ({
+    id: 'playing',
+    name: 'My List',
+    isSmart: false,
+    smartPlaylistId: null,
+    ruleSet: null,
+    trackIds: ['3', '1', '2'],
+    sortPreference: [{ id: 'title', desc: false }],
+    ...overrides,
+  });
+
+  beforeEach(() => {
     seedLibrary({
       tracks: [
         makeTrack({ id: '1', title: 'Apple' }),
         makeTrack({ id: '2', title: 'Banana' }),
         makeTrack({ id: '3', title: 'Cherry' }),
+        makeTrack({ id: '4', title: 'Apricot' }),
       ],
-      playlists: [playlist],
-      playlistViewState: {
-        sorting: [{ id: 'title', desc: false }],
-        filtering: '',
-        playlistId: 'pl1',
-      },
+      playlists: [
+        playlist({}),
+        playlist({ id: 'on-screen', trackIds: ['1', '4'] }),
+      ],
     });
-    expect(getFilteredAndSortedTrackIds('playlist')).toEqual(['1', '2', '3']);
   });
 
-  test('throws when the selected playlist is missing', () => {
-    seedLibrary({
-      playlists: [],
-      playlistViewState: {
-        sorting: [{ id: 'title', desc: false }],
-        filtering: '',
-        playlistId: 'does-not-exist',
-      },
+  const idsOf = (playlistId: string) =>
+    getFilteredAndSortedTrackIds('playlist', null, null, playlistId);
+
+  test('uses the sorting saved with the playlist, then the session one', () => {
+    expect(idsOf('playing')).toEqual(['1', '2', '3']);
+    useLibraryStore.setState({
+      playlistSortPreferences: { playing: [{ id: 'title', desc: true }] },
     });
-    expect(() => getFilteredAndSortedTrackIds('playlist')).toThrow(
-      'Playlist not found',
+    expect(idsOf('playing')).toEqual(['3', '2', '1']);
+  });
+
+  test('is empty when the playlist no longer exists', () => {
+    expect(idsOf('deleted')).toEqual([]);
+  });
+
+  test('playback stays in its own playlist while another is on screen', () => {
+    useLibraryStore.setState({
+      selectedPlaylistId: 'on-screen',
+      searchFilters: { 'on-screen': 'apricot' },
+    });
+    const next = findNextSong(
+      '1',
+      false,
+      'playlist',
+      'off',
+      null,
+      undefined,
+      null,
+      'playing',
     );
+    expect(next?.id).toBe('2');
   });
 });
 
@@ -263,6 +275,7 @@ describe('findNextSong (non-shuffle)', () => {
       null,
       undefined,
       null,
+      null,
       new Set(['2']),
     );
     expect(next?.id).toBe('3');
@@ -285,6 +298,7 @@ describe('findNextSong (non-shuffle)', () => {
       null,
       undefined,
       null,
+      null,
       new Set(['2', '3']),
     );
     expect(next?.id).toBe('4');
@@ -298,6 +312,7 @@ describe('findNextSong (non-shuffle)', () => {
       'off',
       null,
       undefined,
+      null,
       null,
       new Set(['3']),
     );
@@ -313,6 +328,7 @@ describe('findNextSong (non-shuffle)', () => {
       'off',
       null,
       undefined,
+      null,
       null,
       new Set(['1']),
     );
@@ -388,6 +404,7 @@ describe('findNextSong (shuffle)', () => {
       null,
       [],
       null,
+      null,
       new Set(['2']),
     );
     expect(next?.id).toBe('3');
@@ -447,6 +464,7 @@ describe('computeCanGoNext', () => {
     shuffleHistory: [],
     shuffleHistoryPosition: -1,
     playbackSource: 'library',
+    playbackSourcePlaylistId: null,
     playbackContextBrowserFilter: null as any,
     ...overrides,
   });
