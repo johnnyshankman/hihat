@@ -324,6 +324,20 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
         }
       },
 
+      // Pick up new tags or artwork for the current song after an edit. The
+      // new object reference is what makes Player reload the artwork and
+      // pass the song on to the mini player.
+      refreshCurrentTrack: (editedIds) => {
+        const { currentTrack } = get();
+        if (!currentTrack || !editedIds.includes(currentTrack.id)) return;
+        const latest = getTracksSnapshot()?.indexes.trackIndex.get(
+          currentTrack.id,
+        );
+        if (!latest) return;
+        set({ currentTrack: { ...latest } });
+        updateMediaSession(latest);
+      },
+
       setVolume: (volume) => {
         // Apply to the audio engine synchronously so the user hears the
         // change at click-time, then mirror into the TanStack Query

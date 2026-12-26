@@ -238,4 +238,5 @@ export interface SettingsAndPlaybackStore {
   // After a rescan or import refreshed the library: stop if the current
   // song is gone, and re-preload next-up if it changed.
   reconcileWithLibrary: () => void;
+  refreshCurrentTrack: (editedIds: string[]) => void;
 }

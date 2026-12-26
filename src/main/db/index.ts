@@ -318,6 +318,8 @@ function runMigrations(): void {
 
     // Migration 12: sidebarWidth (px; null = default width).
     addColumnIfNotExists('settings', 'sidebarWidth', 'INTEGER');
+
+    // Migration 13: libraryViewMode ('table' = Songs, 'albums' = Albums).
     addColumnIfNotExists(
       'settings',
       'libraryViewMode',
@@ -539,8 +541,8 @@ function initDefaultSettings(): void {
       // Insert default settings
       db.prepare(
         `
-          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth, libraryViewMode)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth, libraryViewMode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       ).run(
         defaultSettings.id,
@@ -2171,6 +2173,21 @@ export function beginBatchMode(): void {
 export function endBatchMode(): void {
   batchMode = false;
   persistNow();
+}
+
+/**
+ * Update several tracks with a single write to disk. Leaves batch mode as
+ * it found it, so it is safe to call while a scan is running.
+ */
+export function updateTracks(tracks: Track[]): void {
+  const wasBatching = batchMode;
+  batchMode = true;
+  try {
+    tracks.forEach(updateTrack);
+  } finally {
+    batchMode = wasBatching;
+    if (!wasBatching) persistNow();
+  }
 }
 
 interface LibraryContents {

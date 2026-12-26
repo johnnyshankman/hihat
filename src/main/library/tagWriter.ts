@@ -12,7 +12,13 @@
  */
 
 import * as mm from 'music-metadata';
-import { File as TaglibFile, Picture, PictureType } from 'node-taglib-sharp';
+import {
+  File as TaglibFile,
+  Picture,
+  PictureType,
+  type IPicture,
+  type Tag,
+} from 'node-taglib-sharp';
 import { MetadataToWrite } from '../../types/dbTypes';
 
 const SUPPORTED_CONTAINERS = ['MPEG', 'FLAC', 'Ogg'];
@@ -27,15 +33,47 @@ export function isSupported(container: string, codec?: string): boolean {
   );
 }
 
-function writeTagsViaTaglib(
+/**
+ * Open a file's tags, apply `edit` and save. The format is detected from
+ * the file's contents, not its extension.
+ */
+async function editTags(
   filePath: string,
-  metadata: MetadataToWrite,
-): { success: boolean; message?: string } {
+  edit: (tag: Tag) => void,
+): Promise<{ success: boolean; message?: string }> {
   let file: TaglibFile | undefined;
   try {
-    file = TaglibFile.createFromPath(filePath);
-    const { tag } = file;
+    const { container, codec } = (
+      await mm.parseFile(filePath, { duration: false, skipCovers: true })
+    ).format;
+    if (!container || !isSupported(container, codec)) {
+      return {
+        success: false,
+        message: `File tag writing is not supported for ${container ?? 'unknown'} format`,
+      };
+    }
 
+    file = TaglibFile.createFromPath(filePath);
+    edit(file.tag);
+    file.save();
+    return { success: true };
+  } catch (error) {
+    console.error(`Tag write failed for ${filePath}:`, error);
+    return {
+      success: false,
+      message: (error as Error).message || 'Failed to write tags to file',
+    };
+  } finally {
+    file?.dispose();
+  }
+}
+
+export async function writeMetadataToFile(
+  filePath: string,
+  metadata: MetadataToWrite,
+): Promise<{ success: boolean; message?: string }> {
+  /* eslint-disable no-param-reassign -- editing the tag is the point */
+  return editTags(filePath, (tag) => {
     tag.title = metadata.title;
     tag.performers = [metadata.artist];
     tag.albumArtists = [metadata.albumArtist];
@@ -50,86 +88,24 @@ function writeTagsViaTaglib(
     tag.disc = metadata.discNumber ?? 0;
     tag.discCount = metadata.totalDiscs ?? 0;
     // NOTE: Do NOT touch tag.pictures — preserves existing album art
-
-    file.save();
-    return { success: true };
-  } catch (error) {
-    return {
-      success: false,
-      message: (error as Error).message || 'Failed to write tags to file',
-    };
-  } finally {
-    file?.dispose();
-  }
+  });
+  /* eslint-enable no-param-reassign */
 }
 
-export async function writeMetadataToFile(
-  filePath: string,
-  metadata: MetadataToWrite,
-): Promise<{ success: boolean; message?: string }> {
-  try {
-    // Detect actual container format from file contents (not extension)
-    const parsed = await mm.parseFile(filePath, {
-      duration: false,
-      skipCovers: true,
-    });
-    const { container } = parsed.format;
-
-    if (!container || !isSupported(container, parsed.format.codec)) {
-      return {
-        success: false,
-        message: `File tag writing is not supported for ${container ?? 'unknown'} format`,
-      };
-    }
-
-    return writeTagsViaTaglib(filePath, metadata);
-  } catch (error) {
-    console.error(`Tag write failed for ${filePath}:`, error);
-    return {
-      success: false,
-      message: (error as Error).message || 'Failed to write tags to file',
-    };
-  }
+/** Load an image file as front cover art. Its MIME type is detected. */
+export function readCoverImage(imagePath: string): IPicture {
+  const picture = Picture.fromPath(imagePath);
+  picture.type = PictureType.FrontCover;
+  return picture;
 }
 
+/** Replace a file's artwork with `picture`, or remove it when null. */
 export async function writeAlbumArtToFile(
   filePath: string,
-  imagePath: string | null,
+  picture: IPicture | null,
 ): Promise<{ success: boolean; message?: string }> {
-  let file: TaglibFile | undefined;
-  try {
-    const parsed = await mm.parseFile(filePath, {
-      duration: false,
-      skipCovers: true,
-    });
-    if (
-      !parsed.format.container ||
-      !isSupported(parsed.format.container, parsed.format.codec)
-    ) {
-      return {
-        success: false,
-        message: `File tag writing is not supported for ${parsed.format.container ?? 'unknown'} format`,
-      };
-    }
-    file = TaglibFile.createFromPath(filePath);
-    file.tag.pictures = imagePath
-      ? [
-          Picture.fromFullData(
-            Picture.fromPath(imagePath).data,
-            PictureType.FrontCover,
-            'image/jpeg',
-            '',
-          ),
-        ]
-      : [];
-    file.save();
-    return { success: true };
-  } catch (error) {
-    return {
-      success: false,
-      message: (error as Error).message || 'Failed to write album artwork',
-    };
-  } finally {
-    file?.dispose();
-  }
+  return editTags(filePath, (tag) => {
+    // eslint-disable-next-line no-param-reassign
+    tag.pictures = picture ? [picture] : [];
+  });
 }

@@ -97,3 +97,9 @@ export function formatEta(
   const minutes = Math.ceil((etaMs % 3_600_000) / 60_000);
   return `${hours} hour${hours !== 1 ? 's' : ''} ${minutes} minute${minutes !== 1 ? 's' : ''}`;
 }
+
+/** Whole number typed into a tag field, or null if it isn't one. */
+export function parseNum(val: string): number | null {
+  const n = parseInt(val, 10);
+  return Number.isNaN(n) ? null : n;
+}

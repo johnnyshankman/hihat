@@ -107,6 +107,8 @@ To install an update:
 **Organization**
 * Custom playlists
 * Smart playlists: Recently Added, Recently Played, and Most Played (all updated automatically)
+* Browse your library as a table of songs or as albums with cover art
+* Edit an album's details and artwork in one step
 * Browser panel for filtering by album artist and album
 * Quick search and sort
 * Customizable column visibility

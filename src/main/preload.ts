@@ -362,6 +362,7 @@ const electronHandler = {
       return ipcRenderer.invoke('tracks:updateMetadata', { id, metadata });
     },
 
+    /** Change album-level fields on several tracks and in their files */
     updateAlbumMetadata(
       trackIds: string[],
       metadata: IPCRequests['tracks:updateAlbumMetadata']['metadata'],
@@ -467,9 +468,6 @@ const electronHandler = {
      */
     selectFiles() {
       return ipcRenderer.invoke('dialog:select-files');
-    },
-    selectImage() {
-      return ipcRenderer.invoke('dialog:select-image');
     },
   },
 
@@ -838,11 +836,16 @@ const electronHandler = {
     get(filePath: string) {
       return ipcRenderer.invoke('albumArt:get', filePath);
     },
-    setForTracks(trackIds: string[], imagePath: string | null) {
-      return ipcRenderer.invoke('albumArt:setForTracks', {
-        trackIds,
-        imagePath,
-      });
+
+    /**
+     * Replace the artwork in every given track's file with an image the
+     * user picks, or remove it
+     */
+    setForTracks(
+      trackIds: string[],
+      action: IPCRequests['albumArt:setForTracks']['action'],
+    ) {
+      return ipcRenderer.invoke('albumArt:setForTracks', { trackIds, action });
     },
   },
 

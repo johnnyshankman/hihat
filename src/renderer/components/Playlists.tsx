@@ -43,6 +43,7 @@ import {
   type TableData,
 } from '../utils/tableConfig';
 import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
+import { filterTracks } from '../utils/trackFilters';
 import { calculateTotalHours } from '../utils/formatters';
 import { duration, easing, fadeIn } from '../styles/motion';
 
@@ -440,22 +441,10 @@ export default function Playlists() {
 
   // useMemo: O(n) filter + map over playlist tracks.
   const data = useMemo<TableData[]>(() => {
-    let filtered = playlistTracks;
-
-    if (playlistArtistFilter) {
-      filtered = filtered.filter((track) => {
-        const artist = track.albumArtist || track.artist || 'Unknown Artist';
-        return artist === playlistArtistFilter;
-      });
-    }
-
-    if (playlistAlbumFilter) {
-      filtered = filtered.filter(
-        (track) => (track.album || 'Unknown Album') === playlistAlbumFilter,
-      );
-    }
-
-    return filtered.map((track) => {
+    return filterTracks(playlistTracks, {
+      artist: playlistArtistFilter,
+      album: playlistAlbumFilter,
+    }).map((track) => {
       return {
         id: track.id || '',
         title: track.title || 'Unknown Title',

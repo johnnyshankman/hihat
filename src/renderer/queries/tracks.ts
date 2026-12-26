@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { Track } from '../../types/dbTypes';
+import type { AlbumMetadataChanges } from '../../types/ipc';
 import { buildIndexes, TrackIndexes } from '../utils/trackIndexes';
 import useUIStore from '../stores/uiStore';
 import { isLibraryWriteRunning } from '../stores/libraryTaskStore';
@@ -66,21 +67,22 @@ export function useTrack(id: string | null | undefined): Track | undefined {
  * Reflect a track mutation in the cache. Normally that's a refetch, but
  * while a scan or import is writing to the database a refetch would show
  * its half-finished library. Then patch just the affected rows and let
- * the task's completion refresh everything at once.
+ * the task's completion refresh everything at once. Resolves once the
+ * cache is up to date.
  */
 function refreshAfterTrackMutation(
   qc: QueryClient,
   patch: (tracks: Track[]) => Track[],
-): void {
+): Promise<void> {
   if (!isLibraryWriteRunning()) {
-    qc.invalidateQueries({ queryKey: queryKeys.tracks });
-    return;
+    return qc.invalidateQueries({ queryKey: queryKeys.tracks });
   }
   qc.setQueryData<TracksData>(queryKeys.tracks, (old) => {
     if (!old) return old;
     const tracks = patch(old.tracks);
     return { tracks, indexes: buildIndexes(tracks) };
   });
+  return Promise.resolve();
 }
 
 export function useUpdateTrack() {
@@ -121,19 +123,23 @@ export function useUpdateTrackMetadata() {
   });
 }
 
+/** Change album-level fields on several tracks and in their files. */
 export function useUpdateAlbumMetadata() {
   const qc = useQueryClient();
-  type AlbumMetadataInput = {
-    trackIds: string[];
-    metadata: Parameters<typeof window.electron.tracks.updateAlbumMetadata>[1];
-  };
   return useMutation({
-    mutationFn: (input: AlbumMetadataInput) =>
-      window.electron.tracks.updateAlbumMetadata(
-        input.trackIds,
-        input.metadata,
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.tracks }),
+    mutationFn: ({
+      trackIds,
+      metadata,
+    }: {
+      trackIds: string[];
+      metadata: AlbumMetadataChanges;
+    }) => window.electron.tracks.updateAlbumMetadata(trackIds, metadata),
+    onSuccess: (_result, { trackIds, metadata }) => {
+      const ids = new Set(trackIds);
+      return refreshAfterTrackMutation(qc, (tracks) =>
+        tracks.map((t) => (ids.has(t.id) ? { ...t, ...metadata } : t)),
+      );
+    },
     onError: (err) => {
       console.error('Failed to update album metadata:', err);
       useUIStore

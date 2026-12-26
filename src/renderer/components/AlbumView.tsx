@@ -1,334 +1,488 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
-  Box,
-  Divider,
   IconButton,
+  ListItemIcon,
+  ListItemText,
   Menu,
   MenuItem,
-  Stack,
   Tooltip,
-  Typography,
 } from '@mui/material';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
+import ImageIcon from '@mui/icons-material/Image';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Track } from '../../types/dbTypes';
-import { useAlbumArt } from '../queries/albumArt';
-import { useSettingsAndPlaybackStore } from '../stores';
-import { formatDuration } from '../utils/formatters';
+import { useAlbumArt, useSetAlbumArt } from '../queries';
+import {
+  useLibraryStore,
+  useSettingsAndPlaybackStore,
+  useUIStore,
+} from '../stores';
+import { mutedIconButtonSx } from '../styles/iconButtonStyles';
+import useTableThemeVars from '../styles/useTableThemeVars';
 import { groupTracksByAlbum, type AlbumGroup } from '../utils/albumGrouping';
-import { getRowClassName } from '../utils/tableConfig';
+import {
+  ALBUM_PADDING,
+  albumLayoutForWidth,
+  buildAlbumSegments,
+  segmentHeight,
+  segmentTracksTop,
+  type AlbumLayout,
+} from '../utils/albumLayout';
+import { formatDuration } from '../utils/formatters';
+import { STATIC_ROW_HEIGHT } from '../utils/tableConfig';
+import startTrackDrag from '../utils/trackDrag';
+import AlbumMetadataDialog from './AlbumMetadataDialog';
+import ConfirmationDialog from './ConfirmationDialog';
+import '../styles/virtualTable.css';
+import '../styles/albumView.css';
 
-interface AlbumViewProps {
-  tracks: Track[];
-  onEditTrack: (trackId: string) => void;
-  onEditAlbum: (album: AlbumGroup) => void;
-  onArtwork: (album: AlbumGroup, imagePath: string | null) => void;
+/** Gap between the artwork and the text beside it. */
+const ART_GAP = 20;
+
+export interface AlbumViewHandle {
+  scrollToTrack: (trackId: string) => void;
 }
 
-function AlbumArtwork({ track, album }: { track: Track; album: string }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  const { data } = useAlbumArt(track.filePath, { enabled: visible });
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || visible) return undefined;
-    if (!('IntersectionObserver' in window)) {
-      setVisible(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '480px' },
-    );
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [visible]);
-
-  return data ? (
-    <Box
-      alt={`Album artwork for ${album}`}
-      component="img"
-      src={data}
-      sx={{
-        borderRadius: 1,
-        boxShadow: 3,
-        height: 240,
-        objectFit: 'cover',
-        width: 240,
-      }}
-    />
-  ) : (
-    <Box
-      ref={containerRef}
-      aria-label={`No album artwork for ${album}`}
-      sx={{
-        alignItems: 'center',
-        background: 'linear-gradient(135deg, #263238, #101418)',
-        borderRadius: 1,
-        boxShadow: 3,
-        color: 'rgba(255,255,255,.45)',
-        display: 'flex',
-        height: 240,
-        justifyContent: 'center',
-        width: 240,
-      }}
-    >
-      <Typography variant="h2">♪</Typography>
-    </Box>
-  );
-}
-
-function AlbumSection({
-  album,
-  currentTrackId,
-  onArtwork,
-  onEditAlbum,
-  onEditTrack,
-  playbackSource,
-  showArtistHeading,
-}: AlbumViewProps & {
+interface AlbumArtworkProps {
   album: AlbumGroup;
-  currentTrackId?: string;
-  playbackSource?: string;
-  showArtistHeading: boolean;
-}) {
-  const playTrack = useSettingsAndPlaybackStore(
-    (state) => state.selectSpecificSong,
-  );
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const firstTrack = album.tracks[0];
-  const totalDuration = useMemo(
-    () => album.tracks.reduce((sum, track) => sum + (track.duration || 0), 0),
-    [album.tracks],
-  );
-  const playAlbum = () => playTrack(firstTrack.id, 'library');
-  const playIndividualTrack = (trackId: string) => {
-    playTrack(trackId, 'library');
-  };
+  /** Hold off reading files, e.g. while albums are flying past. */
+  paused: boolean;
+  size: number;
+}
+
+function AlbumArtwork({ album, paused, size }: AlbumArtworkProps) {
+  const { data, isPending } = useAlbumArt(album.tracks[0].filePath, {
+    enabled: !paused,
+  });
+  // How far the cover `src` has got. Tied to the image it describes, so
+  // artwork that's replaced starts over.
+  const [cover, setCover] = useState<{
+    src: string;
+    state: 'fadingIn' | 'shown' | 'broken';
+  } | null>(null);
+  const coverState = data && cover?.src === data ? cover.state : null;
+  // Includes waiting for scrolling to stop. An album without artwork isn't
+  // loading, so its record stays still.
+  const isLoading = isPending || (Boolean(data) && coverState !== 'broken');
 
   return (
-    <Box sx={{ mb: 4 }}>
-      {showArtistHeading && (
-        <Box
-          sx={{
-            alignItems: 'center',
-            display: 'flex',
-            justifyContent: 'space-between',
-            mb: 1,
-          }}
-        >
-          <Typography
-            color="text.secondary"
-            sx={{ fontWeight: 600 }}
-            variant="h6"
-          >
-            {album.artist}
-          </Typography>
-        </Box>
+    <div
+      className={`album-art${coverState === 'fadingIn' || coverState === 'shown' ? ' album-art-ready' : ''}`}
+      style={{ height: size, top: ALBUM_PADDING, width: size }}
+    >
+      {coverState !== 'shown' && (
+        <div
+          aria-hidden
+          className={`album-record${isLoading ? ' album-record-loading' : ''}`}
+        />
       )}
-      <Box
-        sx={{
-          border: 1,
-          borderColor: 'divider',
-          borderRadius: 2,
-          display: 'flex',
-          gap: 2,
-          p: 2,
-        }}
-      >
-        <AlbumArtwork album={album.album} track={firstTrack} />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Box
-            sx={{
-              alignItems: 'flex-start',
-              display: 'flex',
-              justifyContent: 'space-between',
-            }}
-          >
-            <Box sx={{ minWidth: 0 }}>
-              <Typography noWrap sx={{ fontWeight: 700 }} variant="h5">
-                {album.album}
-              </Typography>
-              <Typography color="text.secondary" variant="body2">
-                {album.artist}
-              </Typography>
-              <Typography color="text.secondary" variant="body2">
-                {[firstTrack.genre, firstTrack.year]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Typography>
-              <Typography color="text.secondary" variant="caption">
-                {album.tracks.length} tracks · {formatDuration(totalDuration)}
-              </Typography>
-            </Box>
-            <Stack direction="row">
-              <Tooltip title="Play album">
-                <IconButton
-                  aria-label={`Play album ${album.album}`}
-                  onClick={playAlbum}
-                  size="small"
-                >
-                  <PlayArrowIcon />
-                </IconButton>
-              </Tooltip>
-              <IconButton
-                aria-label={`Album actions for ${album.album}`}
-                onClick={(event) => setAnchor(event.currentTarget)}
-                size="small"
-              >
-                <MoreVertIcon />
-              </IconButton>
-              <Menu
-                anchorEl={anchor}
-                onClose={() => setAnchor(null)}
-                open={Boolean(anchor)}
-              >
-                <MenuItem
-                  onClick={() => {
-                    setAnchor(null);
-                    onEditAlbum(album);
-                  }}
-                >
-                  <EditIcon fontSize="small" sx={{ mr: 1 }} /> Edit Album
-                  Metadata
-                </MenuItem>
-                <MenuItem
-                  onClick={async () => {
-                    setAnchor(null);
-                    const result = await window.electron.dialog.selectImage();
-                    if (
-                      !('error' in result) &&
-                      !result.canceled &&
-                      result.filePaths[0]
-                    ) {
-                      onArtwork(album, result.filePaths[0]);
-                    }
-                  }}
-                >
-                  Change Album Artwork
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setAnchor(null);
-                    onArtwork(album, null);
-                  }}
-                >
-                  Remove Album Artwork
-                </MenuItem>
-              </Menu>
-            </Stack>
-          </Box>
-          <Divider sx={{ my: 1 }} />
-          {album.tracks.map((track, index) => (
-            <Box
-              key={track.id}
-              className={getRowClassName(
-                track.id,
-                currentTrackId,
-                undefined,
-                playbackSource ?? '',
-                'library',
-                undefined,
-                undefined,
-                index,
-              )}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                onEditTrack(track.id);
-              }}
-              onDoubleClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                playIndividualTrack(track.id);
-              }}
-              role="button"
-              sx={{
-                display: 'grid',
-                gridTemplateColumns:
-                  '42px minmax(0, 1fr) minmax(120px, .45fr) 64px',
-                gap: 1,
-                px: 1,
-                py: 0.45,
-              }}
-              tabIndex={0}
-            >
-              <Typography color="text.secondary" variant="body2">
-                {track.discNumber && track.totalDiscs && track.totalDiscs > 1
-                  ? `${track.discNumber}.${track.trackNumber ?? index + 1}`
-                  : (track.trackNumber ?? index + 1)}
-              </Typography>
-              <Typography noWrap variant="body2">
-                {track.title || 'Unknown Title'}
-              </Typography>
-              <Typography color="text.secondary" noWrap variant="body2">
-                {track.artist}
-              </Typography>
-              <Typography
-                color="text.secondary"
-                sx={{ textAlign: 'right' }}
-                variant="body2"
-              >
-                {formatDuration(track.duration || 0)}
-              </Typography>
-            </Box>
-          ))}
-        </Box>
-      </Box>
-    </Box>
+      {data && coverState !== 'broken' && (
+        <img
+          alt={`${album.album} cover`}
+          onAnimationEnd={() => {
+            if (coverState === 'fadingIn') {
+              setCover({ src: data, state: 'shown' });
+            }
+          }}
+          onError={() => setCover({ src: data, state: 'broken' })}
+          onLoad={async (e) => {
+            // Decode first: a large cover that's still decoding would miss
+            // the start of its own fade and pop in.
+            await e.currentTarget.decode().catch(() => {});
+            setCover({ src: data, state: 'fadingIn' });
+          }}
+          src={data}
+        />
+      )}
+    </div>
   );
+}
+
+interface AlbumHeaderProps {
+  album: AlbumGroup;
+  layout: AlbumLayout;
+  onOpenMenu: (album: AlbumGroup, e: React.MouseEvent) => void;
+  onPlay: (trackId: string) => void;
+}
+
+function AlbumHeader({ album, layout, onOpenMenu, onPlay }: AlbumHeaderProps) {
+  const { tracks } = album;
+  const totalDuration = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
+  const genre = tracks[0].genre === 'Unknown Genre' ? null : tracks[0].genre;
+  const details = [
+    genre,
+    tracks[0].year,
+    `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`,
+    formatDuration(totalDuration),
+  ].filter(Boolean);
+  return (
+    <div
+      className="album-header"
+      onContextMenu={(e) => onOpenMenu(album, e)}
+      style={{ left: layout.artSize + ART_GAP, top: ALBUM_PADDING }}
+    >
+      <div className="album-header-text">
+        <h3 className="album-title" title={album.album}>
+          {album.album}
+        </h3>
+        <div className="album-artist">{album.artist}</div>
+        <div className="album-details">{details.join(' · ')}</div>
+      </div>
+      <Tooltip title="Play album">
+        <IconButton
+          aria-label={`Play ${album.album}`}
+          onClick={() => onPlay(tracks[0].id)}
+          size="small"
+          sx={mutedIconButtonSx}
+        >
+          <PlayArrowIcon sx={{ fontSize: 20 }} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="More">
+        <IconButton
+          aria-haspopup="menu"
+          aria-label={`More options for ${album.album}`}
+          onClick={(e) => onOpenMenu(album, e)}
+          size="small"
+          sx={mutedIconButtonSx}
+        >
+          <MoreHorizIcon sx={{ fontSize: 20 }} />
+        </IconButton>
+      </Tooltip>
+    </div>
+  );
+}
+
+function trackNumberLabel(track: Track, album: AlbumGroup): string {
+  if (track.trackNumber == null) return '';
+  return album.isMultiDisc
+    ? `${track.discNumber || 1}-${track.trackNumber}`
+    : String(track.trackNumber);
+}
+
+interface AlbumViewProps {
+  albums: AlbumGroup[];
+  browserPanel: React.ReactNode;
+  emptyState: React.ReactNode;
+  getTrackClassName: (trackId: string, index: number) => string;
+  /** The whole library, so editing an album reaches songs a filter hides. */
+  libraryTracks: Track[];
+  onPlay: (trackId: string) => void;
+  onTrackClick: (trackId: string, e: React.MouseEvent) => void;
+  onTrackContextMenu: (trackId: string, e: React.MouseEvent) => void;
+  /** Returns the ids to drag: the whole selection if the track is in it. */
+  onTrackDragStart: (trackId: string) => string[];
+  ref: React.Ref<AlbumViewHandle>;
+  toolbar: React.ReactNode;
 }
 
 export default function AlbumView({
-  tracks,
-  onEditAlbum,
-  onEditTrack,
-  onArtwork,
+  albums,
+  browserPanel,
+  emptyState,
+  getTrackClassName,
+  libraryTracks,
+  onPlay,
+  onTrackClick,
+  onTrackContextMenu,
+  onTrackDragStart,
+  ref,
+  toolbar,
 }: AlbumViewProps) {
-  const currentTrackId = useSettingsAndPlaybackStore(
-    (state) => state.currentTrack?.id,
-  );
-  const playbackSource = useSettingsAndPlaybackStore(
-    (state) => state.playbackSource,
-  );
-  const albums = useMemo(() => groupTracksByAlbum(tracks), [tracks]);
-  if (albums.length === 0) {
-    return (
-      <Typography color="text.secondary" sx={{ p: 4 }} variant="body2">
-        No albums match your search.
-      </Typography>
+  useTableThemeVars();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const setAlbumArt = useSetAlbumArt();
+
+  const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
+  // The album being acted on. Outlives the menu and dialogs that act on it
+  // so their text doesn't change while they animate out.
+  const [target, setTarget] = useState<AlbumGroup | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'removeArt' | null>(null);
+
+  const [layout, setLayout] = useState(() => albumLayoutForWidth(Infinity));
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const update = () => setLayout(albumLayoutForWidth(container.clientWidth));
+    update();
+    // The container, not the window: the sidebar takes a variable share.
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  const segments = useMemo(() => buildAlbumSegments(albums), [albums]);
+  const virtualizer = useVirtualizer({
+    count: segments.length,
+    estimateSize: (index) => segmentHeight(segments[index], layout),
+    // The virtualizer recomputes positions when this function's identity
+    // changes, so it has to change whenever any height might.
+    getItemKey: useCallback(
+      (index: number) =>
+        `${layout.stacked}:${segments[index].album.key}:${segments[index].start}`,
+      [segments, layout],
+    ),
+    getScrollElement: () => containerRef.current,
+    // Artwork loads when its album mounts, so this is also how far ahead
+    // covers are ready before they scroll into view.
+    overscan: 10,
+  });
+
+  const scrollToTrack = (trackId: string) => {
+    const container = containerRef.current;
+    if (!container) return;
+    const index = segments.findIndex(({ album, start, end }) =>
+      album.tracks.slice(start, end).some((t) => t.id === trackId),
     );
-  }
+    if (index === -1) return;
+    const segment = segments[index];
+    const row =
+      segment.album.tracks.findIndex((t) => t.id === trackId) - segment.start;
+    container.scrollTop =
+      virtualizer.measurementsCache[index].start +
+      segmentTracksTop(segment, layout) +
+      (row + 0.5) * STATIC_ROW_HEIGHT -
+      container.clientHeight / 2;
+  };
+  useImperativeHandle(ref, () => ({ scrollToTrack }));
+
+  // The track nearest the middle of the screen, kept so the user's place
+  // survives a layout change here and a switch to another view.
+  const middleTrackId = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (middleTrackId.current) scrollToTrack(middleTrackId.current);
+    // Only when the layout flips; `scrollToTrack` is new every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout]);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container || segments.length === 0) return;
+    // At the very top there's no place to keep: stay at the top.
+    if (container.scrollTop === 0) {
+      middleTrackId.current = null;
+      return;
+    }
+    const middle = container.scrollTop + container.clientHeight / 2;
+    const item = virtualizer.getVirtualItemForOffset(middle);
+    if (!item) return;
+    const { album, start, end } = segments[item.index];
+    const row = Math.floor(
+      (middle - item.start - segmentTracksTop(segments[item.index], layout)) /
+        STATIC_ROW_HEIGHT,
+    );
+    const index = Math.min(end - 1, Math.max(start, start + row));
+    middleTrackId.current = album.tracks[index].id;
+  });
+  useEffect(
+    () => () => {
+      useLibraryStore.getState().setLastViewedTrackId(middleTrackId.current);
+    },
+    [],
+  );
+
+  const openMenu = (album: AlbumGroup, e: React.MouseEvent) => {
+    e.preventDefault();
+    // A search or browser filter may be hiding some of the album's songs.
+    // Album edits apply to all of them, or they'd split the album in two.
+    setTarget(
+      groupTracksByAlbum(libraryTracks).find((a) => a.key === album.key) ??
+        album,
+    );
+    // A click from the keyboard has no pointer position, so a click on the
+    // button opens the menu under the button.
+    const { bottom, left } = e.currentTarget.getBoundingClientRect();
+    setMenu(
+      e.type === 'click'
+        ? { left, top: bottom }
+        : { left: e.clientX, top: e.clientY },
+    );
+  };
+
+  const changeArtwork = async (action: 'choose' | 'remove') => {
+    if (!target) return;
+    const trackIds = target.tracks.map((t) => t.id);
+    try {
+      const result = await setAlbumArt.mutateAsync({ action, trackIds });
+      if (result.canceled) return;
+      useSettingsAndPlaybackStore.getState().refreshCurrentTrack(trackIds);
+      const failed = result.failures.length;
+      useUIStore
+        .getState()
+        .showNotification(
+          failed === 0
+            ? `Artwork ${action === 'remove' ? 'removed' : 'updated'}`
+            : `Artwork couldn’t be changed in ${failed} of ${trackIds.length} files`,
+          failed === 0 ? 'success' : 'warning',
+        );
+    } catch {
+      // The mutation hook already showed the error.
+    }
+  };
+
   return (
-    <Box
-      className="vt-container"
-      sx={{
-        height: 0,
-        px: 2,
-        py: 1,
-      }}
-    >
-      {albums.map((album, index) => (
-        <AlbumSection
-          key={album.key}
-          album={album}
-          currentTrackId={currentTrackId}
-          onArtwork={onArtwork}
-          onEditAlbum={onEditAlbum}
-          onEditTrack={onEditTrack}
-          playbackSource={playbackSource}
-          showArtistHeading={
-            index === 0 || albums[index - 1].artist !== album.artist
-          }
-          tracks={tracks}
-        />
-      ))}
-    </Box>
+    <div className="vt-paper">
+      <div className="vt-toolbar">{toolbar}</div>
+      {browserPanel}
+      <div ref={containerRef} className="vt-container" data-testid="album-view">
+        {segments.length === 0 ? (
+          emptyState
+        ) : (
+          <div
+            className="album-list"
+            style={{ height: virtualizer.getTotalSize() }}
+          >
+            {virtualizer.getVirtualItems().map((item) => {
+              const segment = segments[item.index];
+              const { album, start, end } = segment;
+              const isAlbumStart = start === 0;
+              return (
+                <div
+                  key={item.key}
+                  className={`album-segment${isAlbumStart && item.index > 0 ? ' album-segment-divided' : ''}`}
+                  style={{
+                    height: item.size,
+                    transform: `translateY(${item.start}px)`,
+                  }}
+                >
+                  {isAlbumStart && (
+                    <>
+                      <AlbumArtwork
+                        album={album}
+                        paused={virtualizer.isScrolling}
+                        size={layout.artSize}
+                      />
+                      <AlbumHeader
+                        album={album}
+                        layout={layout}
+                        onOpenMenu={openMenu}
+                        onPlay={onPlay}
+                      />
+                    </>
+                  )}
+                  <div
+                    className="album-tracks"
+                    style={{
+                      left: layout.stacked ? 0 : layout.artSize + ART_GAP - 8,
+                      top: segmentTracksTop(segment, layout),
+                    }}
+                  >
+                    {album.tracks.slice(start, end).map((track, i) => (
+                      // Same mouse-only interactions as a table row.
+                      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+                      <div
+                        key={track.id}
+                        className={`album-track ${getTrackClassName(track.id, start + i)}`}
+                        data-track-id={track.id}
+                        draggable
+                        onClick={(e) => onTrackClick(track.id, e)}
+                        onContextMenu={(e) => onTrackContextMenu(track.id, e)}
+                        onDoubleClick={() => onPlay(track.id)}
+                        onDragStart={(e) =>
+                          startTrackDrag(
+                            e,
+                            onTrackDragStart(track.id),
+                            track.title,
+                          )
+                        }
+                      >
+                        <span className="album-track-number">
+                          {trackNumberLabel(track, album)}
+                        </span>
+                        <span className="album-track-title">
+                          {track.title || 'Unknown Title'}
+                        </span>
+                        {album.hasGuestArtists && (
+                          <span className="album-track-artist">
+                            {track.artist}
+                          </span>
+                        )}
+                        <span className="album-track-duration">
+                          {formatDuration(track.duration)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <Menu
+        anchorPosition={menu ?? undefined}
+        anchorReference="anchorPosition"
+        onClose={() => setMenu(null)}
+        open={menu !== null}
+      >
+        <MenuItem
+          onClick={() => {
+            setMenu(null);
+            setDialog('edit');
+          }}
+        >
+          <ListItemIcon>
+            <EditIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Edit Album</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setMenu(null);
+            changeArtwork('choose');
+          }}
+        >
+          <ListItemIcon>
+            <ImageIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Change Artwork</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setMenu(null);
+            setDialog('removeArt');
+          }}
+        >
+          <ListItemIcon>
+            <DeleteIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Remove Artwork</ListItemText>
+        </MenuItem>
+      </Menu>
+
+      {target && (
+        <>
+          <AlbumMetadataDialog
+            album={target}
+            onClose={() => setDialog(null)}
+            open={dialog === 'edit'}
+          />
+          <ConfirmationDialog
+            cancelText="Cancel"
+            confirmButtonColor="error"
+            confirmText="Remove"
+            message={`This deletes the artwork stored in ${target.tracks.length === 1 ? 'the music file' : `all ${target.tracks.length} music files`} of “${target.album}”. It can’t be undone.`}
+            onCancel={() => setDialog(null)}
+            onConfirm={() => {
+              setDialog(null);
+              changeArtwork('remove');
+            }}
+            open={dialog === 'removeArt'}
+            title="Remove Artwork"
+          />
+        </>
+      )}
+    </div>
   );
 }

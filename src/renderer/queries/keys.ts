@@ -15,6 +15,7 @@ export const queryKeys = {
   smartPlaylistTracks: (ruleSet: Playlist['ruleSet']) =>
     ['playlists', 'smart', ruleSet] as const,
   settings: ['settings'] as const,
+  allAlbumArt: ['albumArt'] as const,
   albumArt: (filePath: string) => ['albumArt', filePath] as const,
   fileExists: (filePath: string) => ['fileExists', filePath] as const,
   logFilePath: ['logFilePath'] as const,

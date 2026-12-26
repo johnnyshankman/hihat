@@ -15,15 +15,14 @@ import {
   type ColumnSizingState,
 } from '@tanstack/react-table';
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
-import { useTheme } from '@mui/material/styles';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
 import ListItemText from '@mui/material/ListItemText';
-import { type TableData } from '../utils/tableConfig';
+import { STATIC_ROW_HEIGHT, type TableData } from '../utils/tableConfig';
+import startTrackDrag from '../utils/trackDrag';
+import useTableThemeVars from '../styles/useTableThemeVars';
 import '../styles/virtualTable.css';
-
-const STATIC_ROW_HEIGHT = 22;
 
 // Case-insensitive "contains" filter across title, artist, album, genre
 const globalFilterFn: FilterFn<TableData> = (row, _columnId, filterValue) => {
@@ -96,7 +95,6 @@ export default function VirtualTable({
 }: VirtualTableProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isResizingRef = useRef(false);
-  const theme = useTheme();
 
   // Track container width for filler column
   const [containerWidth, setContainerWidth] = React.useState(0);
@@ -201,53 +199,7 @@ export default function VirtualTable({
     }
   });
 
-  // Sync MUI theme palette to CSS custom properties
-  useEffect(() => {
-    const root = document.documentElement;
-    const isDark = theme.palette.mode === 'dark';
-
-    root.style.setProperty('--vt-bg-default', theme.palette.background.default);
-    root.style.setProperty('--vt-bg-paper', theme.palette.background.paper);
-    root.style.setProperty('--vt-divider', theme.palette.divider);
-    root.style.setProperty('--vt-text-primary', theme.palette.text.primary);
-    root.style.setProperty('--vt-text-secondary', theme.palette.text.secondary);
-
-    // Alternating row color — semantic token defined in materialTheme.ts
-    // so the value lives with the rest of the palette, not inline here.
-    root.style.setProperty('--vt-bg-even', theme.palette.tableStripe);
-
-    // Selected row
-    root.style.setProperty(
-      '--vt-bg-selected',
-      isDark ? theme.palette.grey[600] : theme.palette.grey[400],
-    );
-
-    // Scrollbar
-    root.style.setProperty(
-      '--vt-scrollbar-thumb',
-      isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
-    );
-    root.style.setProperty(
-      '--vt-scrollbar-thumb-hover',
-      isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)',
-    );
-
-    // Playing stripe gradients
-    root.style.setProperty(
-      '--vt-stripe-playing',
-      isDark
-        ? `repeating-linear-gradient(45deg, rgba(255,255,255,0.04), rgba(255,255,255,0.04) 10px, rgba(255,255,255,0.10) 10px, rgba(255,255,255,0.10) 20px)`
-        : `repeating-linear-gradient(45deg, rgba(0,0,0,0.04), rgba(0,0,0,0.04) 10px, rgba(0,0,0,0.10) 10px, rgba(0,0,0,0.10) 20px)`,
-    );
-
-    // Playing + selected stripe gradients
-    root.style.setProperty(
-      '--vt-stripe-playing-selected',
-      isDark
-        ? `repeating-linear-gradient(45deg, ${theme.palette.grey[600]}, ${theme.palette.grey[600]} 10px, ${theme.palette.grey[700]} 10px, ${theme.palette.grey[700]} 20px)`
-        : `repeating-linear-gradient(45deg, ${theme.palette.grey[400]}, ${theme.palette.grey[400]} 10px, ${theme.palette.grey[300]} 10px, ${theme.palette.grey[300]} 20px)`,
-    );
-  }, [theme]);
+  useTableThemeVars();
 
   const virtualItems = virtualizer.getVirtualItems();
 
@@ -487,22 +439,7 @@ export default function VirtualTable({
                               row.original.id,
                               selectedTrackIds || [],
                             );
-                            e.dataTransfer.setData(
-                              'application/x-hihat-tracks',
-                              JSON.stringify(ids),
-                            );
-                            e.dataTransfer.effectAllowed = 'copy';
-                            // Create drag preview
-                            const preview = document.createElement('div');
-                            preview.style.cssText =
-                              'position:absolute;top:-1000px;padding:4px 8px;background:#333;color:#fff;border-radius:4px;font-size:12px;white-space:nowrap;';
-                            preview.textContent =
-                              ids.length > 1
-                                ? `${ids.length} tracks`
-                                : row.original.title;
-                            document.body.appendChild(preview);
-                            e.dataTransfer.setDragImage(preview, 0, 0);
-                            requestAnimationFrame(() => preview.remove());
+                            startTrackDrag(e, ids, row.original.title);
                           }
                         : undefined
                     }

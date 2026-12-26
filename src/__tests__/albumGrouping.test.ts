@@ -1,4 +1,9 @@
 import { groupTracksByAlbum } from '../renderer/utils/albumGrouping';
+import {
+  albumLayoutForWidth,
+  buildAlbumSegments,
+  segmentHeight,
+} from '../renderer/utils/albumLayout';
 import type { Track } from '../types/dbTypes';
 
 const track = (overrides: Partial<Track>): Track => ({
@@ -63,5 +68,36 @@ describe('groupTracksByAlbum', () => {
       'First disc',
       'Second disc',
     ]);
+  });
+
+  it('files songs without a disc number under disc 1', () => {
+    const [album] = groupTracksByAlbum([
+      track({ id: 'd2', discNumber: 2, trackNumber: 1 }),
+      track({ id: 'none', discNumber: null, trackNumber: 2 }),
+      track({ id: 'd1', discNumber: 1, trackNumber: 1 }),
+    ]);
+
+    expect(album.tracks.map((item) => item.id)).toEqual(['d1', 'none', 'd2']);
+    expect(album.isMultiDisc).toBe(true);
+  });
+});
+
+describe('buildAlbumSegments', () => {
+  it('splits a long album without losing or resizing any songs', () => {
+    const tracks = Array.from({ length: 95 }, (_, i) =>
+      track({ id: String(i), trackNumber: i + 1 }),
+    );
+    const segments = buildAlbumSegments(groupTracksByAlbum(tracks));
+
+    expect(segments.map(({ start, end }) => [start, end])).toEqual([
+      [0, 20],
+      [20, 40],
+      [40, 60],
+      [60, 80],
+      [80, 95],
+    ]);
+    const layout = albumLayoutForWidth(1000);
+    const height = segments.reduce((h, s) => h + segmentHeight(s, layout), 0);
+    expect(height).toBe(20 + layout.headerHeight + 95 * 22 + 20);
   });
 });

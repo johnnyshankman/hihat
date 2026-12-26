@@ -28,6 +28,7 @@ afterEach(() => {
   useLibraryStore.setState(initialLibraryState, true);
   queryClient.removeQueries({ queryKey: queryKeys.tracks });
   queryClient.removeQueries({ queryKey: queryKeys.playlists });
+  queryClient.removeQueries({ queryKey: queryKeys.settings });
 });
 
 const makeTrack = (overrides: Partial<Track>): Track => ({
@@ -498,5 +499,49 @@ describe('computeCanGoNext', () => {
     expect(computeCanGoNext(baseInputs({ currentTrack: lastTrack }))).toBe(
       false,
     );
+  });
+});
+
+describe('playback order in the Albums view', () => {
+  const tracks = [
+    makeTrack({ id: 'b1', title: 'Aaa', albumArtist: 'The Beta', album: 'B' }),
+    makeTrack({
+      id: 'a2',
+      title: 'Bbb',
+      albumArtist: 'Alpha',
+      album: 'A',
+      trackNumber: 2,
+    }),
+    makeTrack({
+      id: 'a1',
+      title: 'Ccc',
+      albumArtist: 'Alpha',
+      album: 'A',
+      trackNumber: 1,
+    }),
+  ];
+
+  const seed = (libraryViewMode: 'table' | 'albums') => {
+    queryClient.setQueryData(queryKeys.tracks, {
+      tracks,
+      indexes: buildIndexes(tracks),
+    });
+    queryClient.setQueryData(queryKeys.settings, { libraryViewMode });
+    useLibraryStore.setState({
+      libraryViewState: {
+        sorting: [{ id: 'title', desc: false }],
+        filtering: '',
+      },
+    });
+  };
+
+  it('follows the albums on screen, not the column sort', () => {
+    seed('albums');
+    expect(getFilteredAndSortedTrackIds('library')).toEqual(['a1', 'a2', 'b1']);
+  });
+
+  it('follows the column sort in the Songs view', () => {
+    seed('table');
+    expect(getFilteredAndSortedTrackIds('library')).toEqual(['b1', 'a2', 'a1']);
   });
 });

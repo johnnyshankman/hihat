@@ -158,7 +158,6 @@ export type Channels =
   // Dialog operations
   | 'dialog:select-directory'
   | 'dialog:select-files'
-  | 'dialog:select-image'
 
   // App operations
   | 'app:restart'
@@ -229,6 +228,21 @@ export type Channels =
   | 'window:maximized';
 
 /**
+ * Album-level fields to change on every track of an album. A field that is
+ * left out keeps whatever each track already has.
+ */
+export type AlbumMetadataChanges = Partial<
+  Pick<MetadataToWrite, 'album' | 'albumArtist' | 'genre' | 'year'>
+>;
+
+/** Outcome of writing tags to several files. */
+export interface TagWriteResult {
+  canceled?: false;
+  writtenCount: number;
+  failures: Array<{ filePath: string; message: string }>;
+}
+
+/**
  * Request types for each IPC channel
  */
 export interface IPCRequests {
@@ -261,9 +275,9 @@ export interface IPCRequests {
   };
   'tracks:updateAlbumMetadata': {
     trackIds: string[];
-    metadata: Pick<MetadataToWrite, 'album' | 'albumArtist' | 'genre' | 'year'>;
+    metadata: AlbumMetadataChanges;
   };
-  'albumArt:setForTracks': { trackIds: string[]; imagePath: string | null };
+  'albumArt:setForTracks': { trackIds: string[]; action: 'choose' | 'remove' };
   'tracks:updatePlayCount': { id: string; date: string };
   'tracks:delete': { id: string };
 
@@ -282,7 +296,6 @@ export interface IPCRequests {
   // Dialog operations
   'dialog:select-directory': void;
   'dialog:select-files': void;
-  'dialog:select-image': void;
 
   // App operations
   'app:restart': void;
@@ -410,18 +423,8 @@ export interface IPCResponses {
     fileWriteSuccess: boolean;
     message?: string;
   };
-  'tracks:updateAlbumMetadata': {
-    success: boolean;
-    updatedCount: number;
-    failedCount: number;
-    failures: Array<{ filePath: string; message: string }>;
-  };
-  'albumArt:setForTracks': {
-    success: boolean;
-    updatedCount: number;
-    failedCount: number;
-    failures: Array<{ filePath: string; message: string }>;
-  };
+  'tracks:updateAlbumMetadata': TagWriteResult;
+  'albumArt:setForTracks': { canceled: true } | TagWriteResult;
   'tracks:updatePlayCount': boolean;
   'tracks:delete': boolean;
 
@@ -442,9 +445,6 @@ export interface IPCResponses {
     | { canceled: boolean; filePaths: string[] }
     | { error: string };
   'dialog:select-files':
-    | { canceled: boolean; filePaths: string[] }
-    | { error: string };
-  'dialog:select-image':
     | { canceled: boolean; filePaths: string[] }
     | { error: string };
 
