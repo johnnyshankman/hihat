@@ -31,6 +31,7 @@ import {
   LegacyPlaylist,
 } from '../../types/legacyTypes';
 import { Track, Playlist } from '../../types/dbTypes';
+import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
 
 /**
  * Get the path to the legacy hihat v1 userConfig.json file
@@ -151,9 +152,9 @@ function convertLegacyTrackToTrack(
     id: trackId,
     filePath,
     title: common.title || path.basename(filePath),
-    artist: common.artist || 'Unknown Artist',
+    artist: common.artist || UNKNOWN_ARTIST,
     album: common.album || 'Unknown Album',
-    albumArtist: common.albumartist || common.artist || 'Unknown Artist',
+    albumArtist: common.albumartist || common.artist || UNKNOWN_ARTIST,
     genre: '', // v1 didn't track genre
     duration: format.duration || 0,
     playCount: additionalInfo.playCount || 0,

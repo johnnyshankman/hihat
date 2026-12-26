@@ -8,6 +8,7 @@
 
 import path from 'path';
 import type { Playlist, Track } from '../../types/dbTypes';
+import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
 
 export type FoundTrack = Omit<Track, 'id'>;
 
@@ -48,7 +49,12 @@ export interface FolderChange {
  *      no artist tag say too little on their own ("Track 01"), so those
  *      must also be about the same length.
  *   3. The same place inside the folder and about the same length, for
- *      songs whose tags were edited in only one of the two copies.
+ *      songs whose tags were edited in only one of the two copies. Only
+ *      for new songs nothing matched by 1 or 2: a file name like
+ *      "01.mp3" must not hand a song's history to a different song.
+ *
+ * The very same file also keeps its current tags. They were read into
+ * the library before, and may have been edited since the scan read them.
  *
  * Several current songs can match one new song, because a scan keeps a
  * single copy of duplicates. Their history is combined.
@@ -77,29 +83,40 @@ export function carryHistoryOver({
     byPlace.set(nfc(path.relative(newRoot, track.filePath)), track);
   });
 
-  const findMatch = (track: Track): FoundTrack | undefined => {
+  const findByFileOrTags = (track: Track): FoundTrack | undefined => {
     const sameFile = byFile.get(nfc(track.filePath));
     if (sameFile) return sameFile;
 
     const sameTags = byKey.get(nfc(getTrackKey(track)));
-    const hasArtist = track.artist.toLowerCase() !== 'unknown artist';
-    if (sameTags && (hasArtist || similarDuration(track, sameTags))) {
-      return sameTags;
-    }
-
-    const samePlace = currentRoot
-      ? byPlace.get(nfc(path.relative(currentRoot, track.filePath)))
-      : undefined;
-    return samePlace && similarDuration(track, samePlace)
-      ? samePlace
+    const hasArtist =
+      track.artist.toLowerCase() !== UNKNOWN_ARTIST.toLowerCase();
+    return sameTags && (hasArtist || similarDuration(track, sameTags))
+      ? sameTags
       : undefined;
   };
 
   const matches = new Map<FoundTrack, Track[]>();
+  const unmatched: Track[] = [];
   current.forEach((track) => {
-    const match = findMatch(track);
+    const match = findByFileOrTags(track);
     if (match) matches.set(match, [...(matches.get(match) ?? []), track]);
+    else unmatched.push(track);
   });
+
+  if (currentRoot) {
+    unmatched.forEach((track) => {
+      const samePlace = byPlace.get(
+        nfc(path.relative(currentRoot, track.filePath)),
+      );
+      if (
+        samePlace &&
+        !matches.has(samePlace) &&
+        similarDuration(track, samePlace)
+      ) {
+        matches.set(samePlace, [track]);
+      }
+    });
+  }
 
   const idMap = new Map<string, string>();
   const tracks = found.map((track): Track => {
@@ -112,8 +129,12 @@ export function carryHistoryOver({
       .map((old) => old.lastPlayed)
       .filter((date): date is string => !!date)
       .sort();
+    const sameFile = previous.find(
+      (old) => nfc(old.filePath) === nfc(track.filePath),
+    );
     return {
-      ...track,
+      ...(sameFile ?? track),
+      filePath: track.filePath,
       id,
       playCount: previous.reduce((sum, old) => sum + old.playCount, 0),
       lastPlayed: played[played.length - 1] ?? null,
