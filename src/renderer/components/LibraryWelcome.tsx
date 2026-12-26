@@ -3,7 +3,7 @@ import LibraryMusicIcon from '@mui/icons-material/LibraryMusic';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import { useSettings, useUpdateSettings } from '../queries';
 import { useUIStore } from '../stores';
-import useLibraryTaskStore from '../stores/libraryTaskStore';
+import useLibraryTaskStore, { asFolderScan } from '../stores/libraryTaskStore';
 import { fadeIn } from '../styles/motion';
 import { startRescan } from '../utils/libraryTasks';
 
@@ -18,9 +18,7 @@ export default function LibraryWelcome() {
   const showNotification = useUIStore((state) => state.showNotification);
   // The first scan runs as a background library task like any other; its
   // progress shows here instead of in LibraryTaskPanel.
-  const scanTask = useLibraryTaskStore((state) =>
-    state.task?.kind === 'scan' ? state.task : null,
-  );
+  const scanTask = useLibraryTaskStore((state) => asFolderScan(state.task));
   const isScanning = scanTask?.phase === 'running';
   const scanError = scanTask?.phase === 'error' ? scanTask.message : null;
   const progress =

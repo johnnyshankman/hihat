@@ -241,6 +241,12 @@ const QUIT_PROMPTS: Record<
     detail:
       'If you quit now, the songs found so far are kept and hihat will offer to finish the rescan next time it opens.',
   },
+  // Writes nothing until the end, so there is no partial result to keep.
+  folderChange: {
+    message: 'Your music folder is still being changed.',
+    detail:
+      'If you quit now, your current library stays as it is and hihat will offer to change the folder again next time it opens.',
+  },
   import: {
     message: 'Songs are still being imported.',
     detail:
@@ -269,13 +275,14 @@ const stopTaskAndQuit = async () => {
  */
 const confirmQuitDuringTask = async (kind: LibraryTaskKind) => {
   quitPromptOpen = true;
+  const prompt = QUIT_PROMPTS[kind];
   const options: MessageBoxOptions = {
     type: 'warning',
     buttons: ['Keep Running', 'Quit'],
     defaultId: 0,
     cancelId: 0,
-    message: QUIT_PROMPTS[kind].message,
-    detail: QUIT_PROMPTS[kind].detail,
+    message: prompt.message,
+    detail: prompt.detail,
   };
   try {
     const { response } =

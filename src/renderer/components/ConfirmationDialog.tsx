@@ -12,7 +12,7 @@ import {
 interface ConfirmationDialogProps {
   open: boolean;
   title: string;
-  message: string;
+  message: React.ReactNode;
   confirmText: string;
   cancelText: string;
   confirmButtonColor:
@@ -24,6 +24,8 @@ interface ConfirmationDialogProps {
     | 'warning';
   onConfirm: () => void;
   onCancel: () => void;
+  /** Start focus on Cancel, so a stray Enter can't confirm a big loss. */
+  focusCancel?: boolean;
 }
 
 export default function ConfirmationDialog({
@@ -35,6 +37,7 @@ export default function ConfirmationDialog({
   confirmButtonColor = 'primary',
   onConfirm,
   onCancel,
+  focusCancel = false,
 }: ConfirmationDialogProps) {
   return (
     <Dialog
@@ -51,16 +54,16 @@ export default function ConfirmationDialog({
         </Typography>
       </DialogTitle>
       <DialogContent>
-        <DialogContentText id="confirmation-dialog-description">
+        <DialogContentText component="div" id="confirmation-dialog-description">
           {message}
         </DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button color="primary" onClick={onCancel}>
+        <Button autoFocus={focusCancel} color="primary" onClick={onCancel}>
           {cancelText}
         </Button>
         <Button
-          autoFocus
+          autoFocus={!focusCancel}
           color={confirmButtonColor}
           onClick={onConfirm}
           variant="contained"

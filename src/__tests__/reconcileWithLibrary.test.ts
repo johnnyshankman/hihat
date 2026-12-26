@@ -106,6 +106,41 @@ describe('reconcileWithLibrary', () => {
     });
   });
 
+  test.each([false, true])(
+    'follows songs to their new files after a folder change (shuffle: %s)',
+    (shuffleMode) => {
+      const relocated = ['a', 'b', 'c'].map((id) => ({
+        ...makeTrack(id),
+        filePath: `/moved/${id}.mp3`,
+      }));
+      queryClient.setQueryData(queryKeys.tracks, {
+        tracks: relocated,
+        indexes: buildIndexes(relocated),
+      });
+      playing('b', 'c');
+      useSettingsAndPlaybackStore.setState({
+        shuffleMode,
+        shuffleHistory: [makeTrack('a'), makeTrack('b')],
+      });
+
+      useSettingsAndPlaybackStore.getState().reconcileWithLibrary();
+
+      const state = useSettingsAndPlaybackStore.getState();
+      expect(state.paused).toBe(false);
+      expect(state.currentTrack?.filePath).toBe('/moved/b.mp3');
+      expect(state.shuffleHistory.map((t) => t.filePath)).toEqual([
+        '/moved/a.mp3',
+        '/moved/b.mp3',
+      ]);
+      // The queued copy would be refused: it's outside the music folder.
+      expect(removePreloadedTrack).toHaveBeenCalledTimes(1);
+      expect(preloadNextInQueue).toHaveBeenCalledWith(
+        player,
+        expect.objectContaining({ filePath: '/moved/c.mp3' }),
+      );
+    },
+  );
+
   test('re-preloads when a new song now sorts right after the current one', () => {
     setLibrary(['a', 'b', 'c']);
     playing('a', 'c');

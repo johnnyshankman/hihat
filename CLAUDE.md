@@ -37,6 +37,7 @@ src/
     ipc/validateSender.ts   # Sender-frame validation for every ipcMain.handle call
     ipc/backupHandlers.ts   # Library backup: keeps a folder an exact copy of the library
     library/scanner.ts      # Music file scanner and metadata extractor
+    library/folderChange.ts # Pure song matching for a music folder change
     library/libraryTask.ts  # One-at-a-time lock for scan/import/backup, interrupted-task marker
     library/backupPlan.ts   # Pure backup diff (new/changed/moved/removed), NFC-normalized paths
     library/backupSync.ts   # Lists folders, applies a backup plan (atomic copies, trash, marker)
@@ -140,6 +141,8 @@ When a component pulls anything out of a Zustand store — whether that's readin
 - **The visible library changes once, at the end.** During a scan/import, `tracks:getAll` serves a snapshot taken when the task started, and renderer track mutations patch the cache instead of refetching. `library:scanComplete` triggers the single refresh, then `reconcileWithLibrary()` stops playback if the current song is gone and re-preloads next-up if it changed.
 - Renderer state mirrors main-process events (`library:taskStarted` / `library:taskEnded` / progress); `useLibraryTaskEvents` rehydrates from `library:getTaskState` after a reload.
 - **Crash safety:** every DB write goes through `writeFileAtomic`; a last-known-good `.bak` is refreshed each launch and used if the DB can't be opened (the bad file is moved aside, never deleted). A marker file records a running task; if it survives to the next launch the panel offers to finish it. Imports copy via `*.hihat-partial` + rename. Quitting mid-task prompts first, then stops the task at a checkpoint and flushes writes.
+- **Task kinds** (`scan`, `folderChange`, `import`, `backup`) are discriminated unions in `src/types/ipc.ts`. A task's inputs live in `LibraryTaskRequest` (also what the marker stores) and its outcome in `LibraryTaskResult`; branch on `kind`, never on whether an optional field is set. All three music-reading tasks share `processInBatches` in `scanner.ts`; scan and import also share `addFilesToLibrary`.
+- **Changing the music folder** (`changeLibraryFolder`, its own `library:changeFolder` channel) reads the new folder into memory, matches songs to the current library (`library/folderChange.ts`: same file, then same tags, then same relative path and length for songs still unmatched), then swaps tracks, playlists and `libraryPath` in one write (`db.replaceLibrary`). Matched songs keep their track id, so playlists and playback state follow. Interrupted or failed changes leave the old library untouched, including when any file or folder can't be read (it would look like a missing song) or the final write fails. Never save `libraryPath` separately when a library exists.
 - **Backup is a sync, not an rsync.** It makes the backup folder an exact copy of the library: new and changed files are copied, moves become renames, and files no longer in the library go to `.hihat-trash/<run>/` in the backup (emptied after the next successful run), never deleted outright. A `.hihat-backup` marker file marks folders hihat keeps in sync; an unmarked non-empty folder, or one where the user chose to keep extra files, is only cleaned after the user agrees. On drives that ignore case (macOS default, exFAT), names are matched case-insensitively and case-only renames are applied as renames. The run refuses if the music folder looks disconnected, and asks before unusually large removals.
 - E2E: `TEST_SCAN_BATCH_DELAY_MS` (TEST_MODE only, read per scan batch and per backup copy) slows scans and backups so specs can act mid-task; `TestHelpers.setScanBatchDelay` changes it at runtime.
 
@@ -210,9 +213,9 @@ The final `npm install` is just a sanity check that both `package.json` / `packa
 
 ## CI/CD
 
-- **PR Check** (`.github/workflows/prcheck.yml`): runs on `pull_request` to `main`, macOS runners
-  - `Typecheck, Lint & Build` job: `npm ci` -> `typecheck` -> `lint` -> `build` -> unit tests
-  - E2E runs in parallel as 4 shards (`playwright test --shard=N/4`); the `E2E Tests` aggregate job is the required check. A failed shard uploads its HTML report + traces as an artifact
+- **PR Check** (`.github/workflows/prcheck.yml`): runs on every `pull_request`
+  - `Typecheck, Lint & Build` job (Linux, so it doesn't use up scarce macOS runners): `npm ci` -> `typecheck` -> `lint` -> `build` -> unit tests
+  - `E2E Tests` job: the whole Playwright suite on a single macOS runner (macOS runners are scarce, so it isn't sharded). Keep the suite small: every test adds to PR check time. A failed run uploads its HTML report + traces as an artifact
 - **Build** (`.github/workflows/build.yml`): runs on push to `main`, ubuntu runner
   - `npm ci` -> `lint` -> `build`
 - **Release** workflows for GitHub releases with DMG artifacts

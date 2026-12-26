@@ -38,6 +38,23 @@ describe('writeFileAtomic', () => {
     });
   });
 
+  test('finishes a write the system only did part of', () => {
+    const target = path.join(dir, 'library.db');
+    const original = fs.writeSync as (...args: unknown[]) => number;
+    const writeSync = jest
+      .spyOn(fs, 'writeSync')
+      .mockImplementation((fd, data, offset) =>
+        original(fd, data, offset, Math.min(2, data.length - Number(offset))),
+      );
+
+    try {
+      writeFileAtomic(target, 'whole contents');
+    } finally {
+      writeSync.mockRestore();
+    }
+    expect(fs.readFileSync(target, 'utf-8')).toBe('whole contents');
+  });
+
   test('a failed write leaves the previous file untouched', () => {
     const target = path.join(dir, 'library.db');
     fs.writeFileSync(target, 'old contents');

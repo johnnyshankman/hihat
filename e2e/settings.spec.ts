@@ -19,12 +19,8 @@ test.describe('Settings', () => {
     await expect(settingsHeader).toBeVisible();
 
     // Verify key settings sections are visible (use getByRole for headings)
-    await expect(
-      page.getByRole('heading', { name: 'Music Folder' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Appearance' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Display' })).toBeVisible();
 
     await TestHelpers.takeScreenshot(page, 'settings-view');
 
@@ -36,13 +32,9 @@ test.describe('Settings', () => {
 
     await TestHelpers.navigateToView(page, 'settings');
 
-    // Section heading
-    const sortingHeading = page.getByRole('heading', { name: 'Sorting' });
-    await expect(sortingHeading).toBeVisible();
-
-    // Helper text (substring match for tolerance to whitespace)
+    // Helper text
     await expect(
-      page.getByText(/sort itself by Album Artist instead/i),
+      page.getByText('Keeps multi-artist albums together'),
     ).toBeVisible();
 
     // Toggle + label

@@ -68,12 +68,12 @@ No ads, no accounts, no internet — just your music.
 
 1. Open **hihat**
 2. Click the **Settings** icon (gear) in the top-right corner of the sidebar
-3. Under **Music Folder**, click the folder icon to select the folder where you store your music
+3. Next to **Music Folder**, click **Choose** and select the folder where you store your music
 4. Confirm you want to scan the folder
 5. Wait for the import to complete (about 1 minute per 10,000 songs)
 6. Your library is ready to start playing!
 
-![hihat first-time setup showing the Settings drawer with Library Location folder picker](screenshots/setup-library-location.png)
+![hihat first-time setup showing the Settings drawer with the Music Folder setting](screenshots/setup-library-location.png)
 
 ### Updating hihat
 

@@ -15,7 +15,13 @@ export default function writeFileAtomic(
   const tmpPath = `${filePath}.tmp`;
   const fd = fs.openSync(tmpPath, 'w');
   try {
-    fs.writeSync(fd, typeof data === 'string' ? Buffer.from(data) : data);
+    const bytes = typeof data === 'string' ? Buffer.from(data) : data;
+    // One call can write less than asked, e.g. as the disk fills up.
+    // Renaming that over the target would replace it with a cut-off file.
+    let written = 0;
+    while (written < bytes.length) {
+      written += fs.writeSync(fd, bytes, written, bytes.length - written);
+    }
     fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);

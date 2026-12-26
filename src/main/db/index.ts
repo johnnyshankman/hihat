@@ -18,6 +18,7 @@ import {
   PlaylistRule,
 } from '../../types/dbTypes';
 import { SMART_PLAYLISTS } from '../../types/smartPlaylists';
+import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
 import type { DatabaseRecovery } from '../../types/ipc';
 import writeFileAtomic from './atomicWrite';
 
@@ -1055,6 +1056,40 @@ export function getTrackById(id: string): Track | null {
   }
 }
 
+function insertTrackRow(track: Track): void {
+  db.prepare(
+    `
+    INSERT INTO tracks (
+      id, filePath, title, artist, album, albumArtist,
+      genre, duration, playCount, dateAdded, lastPlayed, lyrics, trackNumber,
+      totalTracks, discNumber, totalDiscs, year, bpm, composer, comment
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+  ).run(
+    track.id,
+    track.filePath,
+    track.title,
+    track.artist,
+    track.album,
+    track.albumArtist,
+    track.genre,
+    track.duration,
+    track.playCount,
+    track.dateAdded,
+    track.lastPlayed,
+    track.lyrics,
+    track.trackNumber,
+    track.totalTracks ?? null,
+    track.discNumber ?? null,
+    track.totalDiscs ?? null,
+    track.year ?? null,
+    track.bpm ?? null,
+    track.composer ?? null,
+    track.comment ?? null,
+  );
+}
+
 /**
  * Add a track to the database
  * @param track - Track to add
@@ -1075,7 +1110,7 @@ export function addTrack(track: Omit<Track, 'id'>): Track {
     }
 
     if (!track.artist) {
-      track.artist = 'Unknown Artist';
+      track.artist = UNKNOWN_ARTIST;
     }
 
     if (!track.album) {
@@ -1083,7 +1118,7 @@ export function addTrack(track: Omit<Track, 'id'>): Track {
     }
 
     if (!track.albumArtist) {
-      track.albumArtist = track.artist || 'Unknown Artist';
+      track.albumArtist = track.artist || UNKNOWN_ARTIST;
     }
 
     if (!track.genre) {
@@ -1118,55 +1153,7 @@ export function addTrack(track: Omit<Track, 'id'>): Track {
       }),
     );
 
-    const stmt = db.prepare(
-      `
-      INSERT INTO tracks (
-        id, filePath, title, artist, album, albumArtist,
-        genre, duration, playCount, dateAdded, lastPlayed, lyrics, trackNumber,
-        totalTracks, discNumber, totalDiscs, year, bpm, composer, comment
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    );
-
-    console.warn('Executing SQL statement with parameters:', [
-      newTrack.id,
-      newTrack.filePath,
-      newTrack.title,
-      newTrack.artist,
-      newTrack.album,
-      newTrack.albumArtist,
-      newTrack.genre,
-      newTrack.duration,
-      newTrack.playCount,
-      newTrack.dateAdded,
-      newTrack.lastPlayed,
-      newTrack.lyrics,
-      newTrack.trackNumber,
-    ]);
-
-    stmt.run(
-      newTrack.id,
-      newTrack.filePath,
-      newTrack.title,
-      newTrack.artist,
-      newTrack.album,
-      newTrack.albumArtist,
-      newTrack.genre,
-      newTrack.duration,
-      newTrack.playCount,
-      newTrack.dateAdded,
-      newTrack.lastPlayed,
-      newTrack.lyrics,
-      newTrack.trackNumber,
-      newTrack.totalTracks ?? null,
-      newTrack.discNumber ?? null,
-      newTrack.totalDiscs ?? null,
-      newTrack.year ?? null,
-      newTrack.bpm ?? null,
-      newTrack.composer ?? null,
-      newTrack.comment ?? null,
-    );
+    insertTrackRow(newTrack);
 
     console.warn('Track added successfully:', newTrack.id);
 
@@ -2152,16 +2139,19 @@ export function updateSettingsFromMigration(
   }
 }
 
+/** Write the in-memory database to disk. Throws if it can't be written. */
+function writeDatabase(): void {
+  if (useMockDb || !db) return;
+  writeFileAtomic(DB_PATH, Buffer.from(getExportableDb().export()));
+}
+
 /**
  * Explicitly persist the in-memory database to disk.
  * Use this during batch mode to checkpoint at desired intervals.
  */
 export function persistNow(): void {
-  if (useMockDb || !db) return;
   try {
-    const data = getExportableDb().export();
-    const buffer = Buffer.from(data);
-    writeFileAtomic(DB_PATH, buffer);
+    writeDatabase();
   } catch (error) {
     console.error('Error persisting database to disk:', error);
   }
@@ -2181,4 +2171,58 @@ export function beginBatchMode(): void {
 export function endBatchMode(): void {
   batchMode = false;
   persistNow();
+}
+
+interface LibraryContents {
+  tracks: Track[];
+  playlists: Playlist[];
+  settings: Settings;
+}
+
+/** Swap the in-memory library in one transaction. */
+function swapLibrary({ tracks, playlists, settings }: LibraryContents): void {
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM tracks');
+    tracks.forEach(insertTrackRow);
+    playlists.forEach(updatePlaylist);
+    updateSettings(settings);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * Swap in a whole new library: every track, the given playlists and the
+ * settings row change together or not at all. Rolled back if any
+ * statement fails, and written to disk once, atomically, at the end. If
+ * that write fails the previous library is put back, so what the app
+ * shows never differs from what the next launch will load.
+ */
+export function replaceLibrary(next: LibraryContents): void {
+  const changedIds = new Set(next.playlists.map((playlist) => playlist.id));
+  const previous: LibraryContents = {
+    tracks: getAllTracks(),
+    playlists: getAllPlaylists().filter(({ id }) => changedIds.has(id)),
+    settings: getSettings(),
+  };
+
+  beginBatchMode();
+  try {
+    swapLibrary(next);
+    try {
+      writeDatabase();
+    } catch (error) {
+      swapLibrary(previous);
+      throw new Error(
+        "The new library couldn't be saved, so your library was left as it was. Check that your disk isn't full.",
+        { cause: error },
+      );
+    }
+  } finally {
+    // Not endBatchMode: that writes again and hides a failure.
+    batchMode = false;
+  }
 }

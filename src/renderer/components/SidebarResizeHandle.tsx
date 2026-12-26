@@ -56,6 +56,11 @@ export default function SidebarResizeHandle() {
   // `mutate` is stable across renders, unlike the mutation result object.
   const { mutate: updateSettings } = useUpdateSettings();
   const sidebarOpen = useUIStore((state) => state.sidebarOpen);
+  const settingsOpen = useUIStore((state) => state.settingsOpen);
+  // The Settings sheet covers the sidebar, but this handle sits one layer
+  // above drawers so it can overlap the sidebar's edge. That also lifts it
+  // over the sheet, so hide it while the sheet is open.
+  const visible = sidebarOpen && !settingsOpen;
   const [dragging, setDragging] = useState(false);
 
   const preferredWidth = storedWidth ?? SIDEBAR_DEFAULT_WIDTH;
@@ -97,11 +102,12 @@ export default function SidebarResizeHandle() {
     [],
   );
 
-  // Closing the sidebar mid-drag (keyboard shortcut) unmounts the handle
-  // before pointerup ever reaches it, so finish the drag here.
+  // Closing the sidebar or opening Settings mid-drag (keyboard shortcut)
+  // unmounts the handle before pointerup ever reaches it, so finish the
+  // drag here.
   useEffect(() => {
-    if (!sidebarOpen) finishDrag();
-  }, [sidebarOpen, finishDrag]);
+    if (!visible) finishDrag();
+  }, [visible, finishDrag]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -131,7 +137,7 @@ export default function SidebarResizeHandle() {
     applyPreferredWidth(drag.latest);
   };
 
-  if (!sidebarOpen) return null;
+  if (!visible) return null;
 
   return (
     <Box

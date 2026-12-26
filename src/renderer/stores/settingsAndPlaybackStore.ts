@@ -249,9 +249,28 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
       //      continuity is untouched.
       reconcileWithLibrary: () => {
         const state = get();
-        const { currentTrack, preloadedTrack } = state;
+        const { preloadedTrack } = state;
         const index = getTracksSnapshot()?.indexes.trackIndex;
         if (!index) return;
+
+        // After a music folder change a song keeps its id but its file is
+        // somewhere else, and files outside the music folder won't load.
+        // Point everything we hold at the new files. The current song plays
+        // on from what the engine already loaded.
+        const moved = (track: Track | null) =>
+          !!track &&
+          index.has(track.id) &&
+          index.get(track.id)?.filePath !== track.filePath;
+        const relocate = (track: Track) =>
+          moved(track) ? (index.get(track.id) as Track) : track;
+        const preloadMoved = moved(preloadedTrack);
+        if (state.shuffleHistory.some(moved)) {
+          set({ shuffleHistory: state.shuffleHistory.map(relocate) });
+        }
+        if (state.currentTrack && moved(state.currentTrack)) {
+          set({ currentTrack: relocate(state.currentTrack) });
+        }
+        const { currentTrack } = get();
 
         // Drop songs that no longer exist from shuffle history. The
         // position indexes into the history, so shift it back by however
@@ -260,7 +279,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
         // -1 ("at the tip") stays -1.
         const position = state.shuffleHistoryPosition;
         let removedUpToPosition = 0;
-        const shuffleHistory = state.shuffleHistory.filter((t, i) => {
+        const shuffleHistory = get().shuffleHistory.filter((t, i) => {
           const keep = index.has(t.id);
           if (!keep && i <= position) removedUpToPosition += 1;
           return keep;
@@ -286,12 +305,19 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
 
         const preloadGone = !!preloadedTrack && !index.has(preloadedTrack.id);
         if (state.shuffleMode && !preloadGone) {
-          get().refreshCanGoNext();
+          if (preloadedTrack && preloadMoved) {
+            requeueNext(relocate(preloadedTrack));
+          } else {
+            get().refreshCanGoNext();
+          }
           return;
         }
 
         const next = computeNextSong();
-        if ((next?.id ?? null) !== (preloadedTrack?.id ?? null)) {
+        if (
+          preloadMoved ||
+          (next?.id ?? null) !== (preloadedTrack?.id ?? null)
+        ) {
           requeueNext(next);
         } else {
           get().refreshCanGoNext();

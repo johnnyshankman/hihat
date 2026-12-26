@@ -27,7 +27,11 @@ import * as mm from 'music-metadata';
 import log from 'electron-log';
 import * as db from '../db';
 import { IPCHandler } from '../../types/ipc';
-import { scanLibrary, importFiles } from '../library/scanner';
+import {
+  changeLibraryFolder,
+  scanLibrary,
+  importFiles,
+} from '../library/scanner';
 import {
   BUSY_MESSAGE,
   dismissInterruptedTask,
@@ -344,18 +348,12 @@ export const settingsHandlers = {
  * Library-related IPC handlers
  */
 export const libraryHandlers = {
-  'library:scan': (async ({ libraryPath, replaceExisting }) => {
+  'library:scan': (async ({ libraryPath }) => {
     try {
-      const result = await runExclusive(
-        'scan',
-        () => scanLibrary(libraryPath, { replaceExisting }),
-        {
-          describe: ({ tracksAdded, tracksRemoved }) => ({
-            tracksAdded,
-            tracksRemoved,
-          }),
-        },
-      );
+      const result = await runExclusive({ kind: 'scan' }, async () => ({
+        kind: 'scan',
+        ...(await scanLibrary(libraryPath)),
+      }));
       if (!result.ran) {
         return {
           success: false,
@@ -381,11 +379,33 @@ export const libraryHandlers = {
     }
   }) as IPCHandler<'library:scan'>,
 
+  'library:changeFolder': (async ({ libraryPath }) => {
+    try {
+      const result = await runExclusive(
+        { kind: 'folderChange', newLibraryPath: libraryPath },
+        async () => ({
+          kind: 'folderChange',
+          ...(await changeLibraryFolder(libraryPath)),
+        }),
+      );
+      return result.ran
+        ? { success: true, message: `Music folder changed to ${libraryPath}` }
+        : { success: false, message: BUSY_MESSAGE };
+    } catch (error: unknown) {
+      console.error(`Error changing music folder to ${libraryPath}:`, error);
+      return {
+        success: false,
+        message: `Failed to change music folder: ${(error as Error).message || 'Unknown error'}`,
+      };
+    }
+  }) as IPCHandler<'library:changeFolder'>,
+
   'library:import': (async ({ files }) => {
     try {
-      const result = await runExclusive('import', () => importFiles(files), {
-        describe: ({ tracksAdded }) => ({ tracksAdded }),
-      });
+      const result = await runExclusive({ kind: 'import' }, async () => ({
+        kind: 'import',
+        ...(await importFiles(files)),
+      }));
       if (!result.ran) {
         return { success: false, message: BUSY_MESSAGE, tracksAdded: 0 };
       }

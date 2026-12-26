@@ -295,12 +295,11 @@ const runBackup = async (
 const backupLibrary = async (backupPath: string, event: IpcMainEvent) => {
   try {
     const result = await runExclusive(
-      'backup',
-      () => runBackup(backupPath, event),
-      {
-        details: { backupPath },
-        describe: (backupSummary) => ({ backup: backupSummary }),
-      },
+      { kind: 'backup', backupPath },
+      async () => ({
+        kind: 'backup',
+        backup: await runBackup(backupPath, event),
+      }),
     );
     if (!result.ran) event.reply('backup-library-error', BUSY_MESSAGE);
   } catch (error: unknown) {
