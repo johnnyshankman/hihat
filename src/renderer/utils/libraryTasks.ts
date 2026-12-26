@@ -16,16 +16,23 @@ function reportStartFailure(message: string): void {
   useUIStore.getState().showNotification(message, 'warning');
 }
 
-export async function startRescan(
-  libraryPath: string,
-  options: { replaceExisting?: boolean } = {},
-): Promise<void> {
+export async function startRescan(libraryPath: string): Promise<void> {
   try {
-    const result = await window.electron.library.scan(libraryPath, options);
+    const result = await window.electron.library.scan(libraryPath);
     if (!result.success) reportStartFailure(result.message);
   } catch (error) {
     console.error('Error scanning library:', error);
     reportStartFailure('Failed to scan library');
+  }
+}
+
+export async function startFolderChange(newLibraryPath: string): Promise<void> {
+  try {
+    const result = await window.electron.library.changeFolder(newLibraryPath);
+    if (!result.success) reportStartFailure(result.message);
+  } catch (error) {
+    console.error('Error changing music folder:', error);
+    reportStartFailure('Failed to change music folder');
   }
 }
 

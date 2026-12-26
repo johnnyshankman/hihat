@@ -4,15 +4,17 @@ import { queryKeys } from '../queries/keys';
 import useUIStore from '../stores/uiStore';
 import useLibraryTaskStore from '../stores/libraryTaskStore';
 import useSettingsAndPlaybackStore from '../stores/settingsAndPlaybackStore';
-import type { DatabaseRecovery, LibraryTaskEnded } from '../../types/ipc';
+import type {
+  BackupSummary,
+  DatabaseRecovery,
+  LibraryTaskResult,
+} from '../../types/ipc';
 
 function plural(count: number, noun: string): string {
   return `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-function backupDoneMessage(result: LibraryTaskEnded): string {
-  const b = result.backup;
-  if (!b) return 'Your library is backed up.';
+function backupDoneMessage(b: BackupSummary): string {
   const parts: string[] = [];
   if (b.copied > 0) parts.push(`${b.copied.toLocaleString()} new`);
   if (b.updated > 0) parts.push(`${b.updated.toLocaleString()} updated`);
@@ -29,10 +31,11 @@ function backupDoneMessage(result: LibraryTaskEnded): string {
 }
 
 /** How much history followed the library to its new folder. */
-function folderChangeMessage(result: LibraryTaskEnded): string {
-  const added = result.tracksAdded ?? 0;
-  const removed = result.tracksRemoved ?? 0;
-  const kept = result.tracksKept ?? 0;
+function folderChangeMessage({
+  tracksAdded: added,
+  tracksRemoved: removed,
+  tracksKept: kept,
+}: Extract<LibraryTaskResult, { kind: 'folderChange' }>): string {
   const parts: string[] = [];
   if (kept > 0) {
     parts.push(
@@ -50,19 +53,28 @@ function folderChangeMessage(result: LibraryTaskEnded): string {
   return parts.join(' ') || 'No songs found.';
 }
 
-/** One-line summary for the progress panel's done state. */
-function doneMessage(result: LibraryTaskEnded): string {
-  const added = result.tracksAdded ?? 0;
-  const removed = result.tracksRemoved ?? 0;
-  if (result.kind === 'backup') return backupDoneMessage(result);
-  if (result.tracksKept !== undefined) return folderChangeMessage(result);
-  if (result.kind === 'import') {
-    return added > 0 ? `Added ${plural(added, 'song')}.` : 'No new songs.';
-  }
+function scanMessage(added: number, removed: number): string {
   const parts: string[] = [];
   if (added > 0) parts.push(`${plural(added, 'song')} added`);
   if (removed > 0) parts.push(`${plural(removed, 'song')} removed`);
   return parts.length > 0 ? `${parts.join(', ')}.` : 'No changes.';
+}
+
+/** One-line summary for the progress panel's done state. */
+function doneMessage(result: LibraryTaskResult): string {
+  switch (result.kind) {
+    case 'backup':
+      return backupDoneMessage(result.backup);
+    case 'folderChange':
+      return folderChangeMessage(result);
+    case 'import':
+      return result.tracksAdded > 0
+        ? `Added ${plural(result.tracksAdded, 'song')}.`
+        : 'No new songs.';
+    case 'scan':
+    default:
+      return scanMessage(result.tracksAdded, result.tracksRemoved);
+  }
 }
 
 function notifyDatabaseRecovery(recovery: DatabaseRecovery): void {
@@ -119,7 +131,10 @@ export default function useLibraryTaskEvents(): void {
       window.electron.library.onTaskEnded(async (result) => {
         // Before any await: the scan call's own failure reply lands right
         // after this event, and stays quiet once the panel shows the error.
-        tasks().taskEnded(result, doneMessage(result));
+        tasks().taskEnded(
+          result,
+          result.outcome === 'success' ? doneMessage(result) : undefined,
+        );
         // A scan or import that failed partway never sent scanComplete,
         // but it may have added songs before failing. Catch the library
         // up once, the same way completion does.

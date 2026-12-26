@@ -32,8 +32,16 @@ export interface PlayerPlaybackState {
   canGoNext: boolean;
 }
 
+/** A task and what it needs to run, or to be run again. */
+export type LibraryTaskRequest =
+  | { kind: 'scan' }
+  | { kind: 'import' }
+  /** Switch the library to a different music folder. */
+  | { kind: 'folderChange'; newLibraryPath: string }
+  | { kind: 'backup'; backupPath: string };
+
 /** Long-running library operations. Only one runs at a time. */
-export type LibraryTaskKind = 'scan' | 'import' | 'backup';
+export type LibraryTaskKind = LibraryTaskRequest['kind'];
 
 /** Latest progress of the running library task. */
 export interface LibraryTaskProgress {
@@ -44,23 +52,15 @@ export interface LibraryTaskProgress {
   status?: string;
 }
 
-export interface ActiveLibraryTask {
-  kind: LibraryTaskKind;
+export type ActiveLibraryTask = LibraryTaskRequest & {
   startedAt: number;
-  /** Set when the scan is switching the library to this folder. */
-  newLibraryPath?: string;
   progress: LibraryTaskProgress | null;
-}
+};
 
 /** A task whose run never finished (crash, force quit, quit mid-task). */
-export interface InterruptedLibraryTask {
-  kind: LibraryTaskKind;
+export type InterruptedLibraryTask = LibraryTaskRequest & {
   startedAt: number;
-  /** Destination of an interrupted backup, so it can be run again. */
-  backupPath?: string;
-  /** Folder an interrupted folder change was switching to. */
-  newLibraryPath?: string;
-}
+};
 
 /** What a successful backup changed in the backup folder. */
 export interface BackupSummary {
@@ -72,16 +72,24 @@ export interface BackupSummary {
   keptExtra: number;
 }
 
-export interface LibraryTaskEnded {
-  kind: LibraryTaskKind;
-  outcome: 'success' | 'error' | 'stopped';
-  message?: string;
-  tracksAdded?: number;
-  tracksRemoved?: number;
-  /** Songs that kept their history through a music folder change. */
-  tracksKept?: number;
-  backup?: BackupSummary;
-}
+/** What a finished task did. */
+export type LibraryTaskResult =
+  | { kind: 'scan'; tracksAdded: number; tracksRemoved: number }
+  | { kind: 'import'; tracksAdded: number }
+  | {
+      kind: 'folderChange';
+      tracksAdded: number;
+      tracksRemoved: number;
+      /** Songs that kept their history. */
+      tracksKept: number;
+    }
+  | { kind: 'backup'; backup: BackupSummary };
+
+export type LibraryTaskEnded =
+  | ({ outcome: 'success' } & LibraryTaskResult)
+  | { outcome: 'error'; kind: LibraryTaskKind; message: string }
+  /** Quit partway; offered again at the next launch. */
+  | { outcome: 'stopped'; kind: LibraryTaskKind };
 
 /** Set when the database file couldn't be opened at launch. */
 export interface DatabaseRecovery {
@@ -97,11 +105,10 @@ export interface LibraryTaskState {
 }
 
 export interface ScanCompletePayload {
-  kind: 'scan' | 'import';
+  /** A folder change also changes the music folder setting. */
+  kind: 'scan' | 'folderChange' | 'import';
   tracksAdded: number;
   tracksRemoved: number;
-  /** The music folder setting changed along with the library. */
-  folderChanged?: boolean;
   error?: string;
 }
 
@@ -111,6 +118,7 @@ export interface ScanCompletePayload {
 export type Channels =
   // Library operations
   | 'library:scan'
+  | 'library:changeFolder'
   | 'library:import'
   | 'library:backup'
   | 'library:restore'
@@ -222,11 +230,9 @@ export type Channels =
  */
 export interface IPCRequests {
   // Library operations
-  'library:scan': {
-    libraryPath: string;
-    /** Switch the library to this folder, keeping matching songs' history. */
-    replaceExisting?: boolean;
-  };
+  'library:scan': { libraryPath: string };
+  /** Switch the library to this folder, keeping matching songs' history. */
+  'library:changeFolder': { libraryPath: string };
   'library:import': { files: string[] };
   'library:backup': { backupPath: string };
   'library:restore': { restorePath: string };
@@ -370,6 +376,7 @@ export interface IPCResponses {
     tracksAdded: number;
     tracksRemoved: number;
   };
+  'library:changeFolder': { success: boolean; message: string };
   'library:import': { success: boolean; message: string; tracksAdded: number };
   'library:backup': void;
   'library:restore': void;

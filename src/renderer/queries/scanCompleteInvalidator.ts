@@ -34,7 +34,7 @@ export function useScanCompleteInvalidator(onRefreshed: () => void): void {
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.tracks }),
         qc.invalidateQueries({ queryKey: queryKeys.playlists }),
-        data.folderChanged &&
+        data.kind === 'folderChange' &&
           qc.invalidateQueries({ queryKey: queryKeys.settings }),
       ]);
       onRefreshed();

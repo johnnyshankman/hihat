@@ -20,11 +20,16 @@ import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import type { InterruptedLibraryTask, LibraryTaskKind } from '../../types/ipc';
 import { useSettings, useTracks } from '../queries';
 import useLibraryTaskStore, {
+  asFolderScan,
   LibraryTaskView,
 } from '../stores/libraryTaskStore';
 import { duration, easing } from '../styles/motion';
 import { formatEta } from '../utils/formatters';
-import { startBackup, startRescan } from '../utils/libraryTasks';
+import {
+  startBackup,
+  startFolderChange,
+  startRescan,
+} from '../utils/libraryTasks';
 
 // Sits just above the 100px player bar (MainLayout's PlayerWrapper).
 const PLAYER_HEIGHT = 100;
@@ -40,6 +45,12 @@ const COPY: Record<
     failed: 'Rescan failed',
     interrupted: "Last rescan didn't finish",
   },
+  folderChange: {
+    running: 'Changing music folder',
+    done: 'Music folder changed',
+    failed: "Music folder wasn't changed",
+    interrupted: "Music folder change didn't finish",
+  },
   import: {
     running: 'Importing songs',
     done: 'Import complete',
@@ -54,15 +65,9 @@ const COPY: Record<
   },
 };
 
-const FOLDER_CHANGE_COPY: (typeof COPY)[LibraryTaskKind] = {
-  running: 'Changing music folder',
-  done: 'Music folder changed',
-  failed: "Music folder wasn't changed",
-  interrupted: "Music folder change didn't finish",
-};
-
 const KIND_ICONS: Record<LibraryTaskKind, typeof SyncRoundedIcon> = {
   scan: SyncRoundedIcon,
+  folderChange: SyncRoundedIcon,
   import: LibraryAddRoundedIcon,
   backup: BackupRoundedIcon,
 };
@@ -119,6 +124,37 @@ function RunningBody({ task }: { task: LibraryTaskView }) {
   );
 }
 
+/** What to say about an unfinished task, and how to run it again. */
+function interruptedCopy(
+  interrupted: InterruptedLibraryTask,
+  libraryPath: string | undefined,
+): { message: string; retryLabel: string; retry?: () => void } {
+  switch (interrupted.kind) {
+    case 'backup':
+      return {
+        message:
+          'Files already copied are safe in your backup. Run it again to copy the rest.',
+        retryLabel: 'Back up again',
+        retry: () => startBackup(interrupted.backupPath),
+      };
+    case 'folderChange':
+      return {
+        message: `Your library is unchanged. Try again to switch to “${fileName(interrupted.newLibraryPath)}”.`,
+        retryLabel: 'Try again',
+        retry: () => startFolderChange(interrupted.newLibraryPath),
+      };
+    case 'scan':
+    case 'import':
+    default:
+      return {
+        message:
+          'Songs found so far were kept. Rescan to finish updating your library.',
+        retryLabel: 'Rescan now',
+        retry: libraryPath ? () => startRescan(libraryPath) : undefined,
+      };
+  }
+}
+
 function InterruptedBody({
   interrupted,
 }: {
@@ -132,32 +168,10 @@ function InterruptedBody({
       console.error('Error dismissing interrupted task:', error);
     });
   };
-  const isBackup = interrupted.kind === 'backup';
-  const { newLibraryPath } = interrupted;
-  const canRetry = isBackup
-    ? !!interrupted.backupPath
-    : !!(newLibraryPath || libraryPath);
-  const retry = () => {
-    if (isBackup && interrupted.backupPath) {
-      startBackup(interrupted.backupPath);
-    } else if (newLibraryPath) {
-      startRescan(newLibraryPath, { replaceExisting: true });
-    } else if (libraryPath) {
-      startRescan(libraryPath);
-    }
-  };
-
-  let message =
-    'Songs found so far were kept. Rescan to finish updating your library.';
-  let retryLabel = 'Rescan now';
-  if (isBackup) {
-    message =
-      'Files already copied are safe in your backup. Run it again to copy the rest.';
-    retryLabel = 'Back up again';
-  } else if (newLibraryPath) {
-    message = `Your library is unchanged. Try again to switch to “${fileName(newLibraryPath)}”.`;
-    retryLabel = 'Try again';
-  }
+  const { message, retry, retryLabel } = interruptedCopy(
+    interrupted,
+    libraryPath,
+  );
 
   return (
     <>
@@ -176,7 +190,7 @@ function InterruptedBody({
         >
           Dismiss
         </Button>
-        {canRetry && (
+        {retry && (
           <Button
             data-testid="library-task-retry"
             disableElevation
@@ -210,7 +224,7 @@ export default function LibraryTaskPanel() {
   // inline; don't repeat them here. The done state still shows here,
   // since the panel is the only place a task's outcome is reported.
   const welcomeShowsTask =
-    libraryIsEmpty && task?.kind === 'scan' && task.phase !== 'done';
+    libraryIsEmpty && !!asFolderScan(task) && task?.phase !== 'done';
   const content = task && !welcomeShowsTask ? task : null;
   const visible = !!content || (!task && !!interrupted);
 
@@ -224,10 +238,7 @@ export default function LibraryTaskPanel() {
   const shownTask = shown.task;
   const shownKind = shownTask?.kind ?? shown.interrupted?.kind ?? 'scan';
   const KindIcon = KIND_ICONS[shownKind];
-  const copy =
-    (shownTask ?? shown.interrupted)?.newLibraryPath !== undefined
-      ? FOLDER_CHANGE_COPY
-      : COPY[shownKind];
+  const copy = COPY[shownKind];
 
   let title = '';
   let icon = <KindIcon fontSize="small" />;
@@ -334,7 +345,8 @@ export default function LibraryTaskPanel() {
                 </IconButton>
               )}
               {(shownTask?.phase === 'error' ||
-                (shownTask?.phase === 'done' && shownTask.newLibraryPath)) && (
+                (shownTask?.phase === 'done' &&
+                  shownTask.kind === 'folderChange')) && (
                 <IconButton
                   aria-label="Dismiss"
                   data-testid="library-task-close"

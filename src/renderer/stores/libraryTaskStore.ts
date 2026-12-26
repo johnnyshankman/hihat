@@ -3,19 +3,16 @@ import type {
   ActiveLibraryTask,
   InterruptedLibraryTask,
   LibraryTaskEnded,
-  LibraryTaskKind,
   LibraryTaskProgress,
+  LibraryTaskRequest,
 } from '../../types/ipc';
 
 // How long a finished task's "done" state stays in the panel.
 const DONE_VISIBLE_MS = 2500;
 
-export interface LibraryTaskView {
-  kind: LibraryTaskKind;
+export type LibraryTaskView = LibraryTaskRequest & {
   phase: 'running' | 'done' | 'error';
   startedAt: number;
-  /** Set when the scan is switching the library to this folder. */
-  newLibraryPath?: string;
   processed: number;
   /** 0 while the total isn't known yet (backup planning). */
   total: number;
@@ -25,7 +22,7 @@ export interface LibraryTaskView {
   progressStartedAt: number;
   /** Summary when done, or the error message. */
   message?: string;
-}
+};
 
 interface LibraryTaskStore {
   task: LibraryTaskView | null;
@@ -58,16 +55,15 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
       if (task.progress) get().progress(task.progress);
       return;
     }
+    const { progress, ...started } = task;
     set({
       task: {
-        kind: task.kind,
+        ...started,
         phase: 'running',
-        startedAt: task.startedAt,
-        newLibraryPath: task.newLibraryPath,
-        processed: task.progress?.processed ?? 0,
-        total: task.progress?.total ?? 0,
-        currentFile: task.progress?.currentFile,
-        status: task.progress?.status,
+        processed: progress?.processed ?? 0,
+        total: progress?.total ?? 0,
+        currentFile: progress?.currentFile,
+        status: progress?.status,
         progressStartedAt: 0,
       },
       interrupted: null,
@@ -101,7 +97,7 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
     }
     if (result.outcome === 'error') {
       set({
-        task: { ...task, phase: 'error', message: result.message ?? message },
+        task: { ...task, phase: 'error', message: result.message },
         minimized: false,
       });
       return;
@@ -116,7 +112,7 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
     });
     // What carried over to a new folder is worth reading; it stays until
     // dismissed.
-    if (task.newLibraryPath) return;
+    if (task.kind === 'folderChange') return;
     const { startedAt } = task;
     setTimeout(() => {
       const latest = get().task;
@@ -136,6 +132,16 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
 /** True while a task is running (not in its brief done/error state). */
 export function selectTaskRunning(state: { task: LibraryTaskView | null }) {
   return state.task?.phase === 'running';
+}
+
+/**
+ * The task if it fills the library from a music folder. The welcome
+ * screen shows these inline while there are no songs yet.
+ */
+export function asFolderScan(
+  task: LibraryTaskView | null,
+): LibraryTaskView | null {
+  return task?.kind === 'scan' || task?.kind === 'folderChange' ? task : null;
 }
 
 /**

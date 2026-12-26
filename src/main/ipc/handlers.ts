@@ -298,23 +298,12 @@ export const settingsHandlers = {
  * Library-related IPC handlers
  */
 export const libraryHandlers = {
-  'library:scan': (async ({ libraryPath, replaceExisting }) => {
+  'library:scan': (async ({ libraryPath }) => {
     try {
-      const result = await runExclusive(
-        'scan',
-        (): Promise<{
-          tracksAdded: number;
-          tracksRemoved: number;
-          tracksKept?: number;
-        }> =>
-          replaceExisting
-            ? changeLibraryFolder(libraryPath)
-            : scanLibrary(libraryPath),
-        {
-          details: replaceExisting ? { newLibraryPath: libraryPath } : {},
-          describe: (counts) => counts,
-        },
-      );
+      const result = await runExclusive({ kind: 'scan' }, async () => ({
+        kind: 'scan',
+        ...(await scanLibrary(libraryPath)),
+      }));
       if (!result.ran) {
         return {
           success: false,
@@ -340,11 +329,33 @@ export const libraryHandlers = {
     }
   }) as IPCHandler<'library:scan'>,
 
+  'library:changeFolder': (async ({ libraryPath }) => {
+    try {
+      const result = await runExclusive(
+        { kind: 'folderChange', newLibraryPath: libraryPath },
+        async () => ({
+          kind: 'folderChange',
+          ...(await changeLibraryFolder(libraryPath)),
+        }),
+      );
+      return result.ran
+        ? { success: true, message: `Music folder changed to ${libraryPath}` }
+        : { success: false, message: BUSY_MESSAGE };
+    } catch (error: unknown) {
+      console.error(`Error changing music folder to ${libraryPath}:`, error);
+      return {
+        success: false,
+        message: `Failed to change music folder: ${(error as Error).message || 'Unknown error'}`,
+      };
+    }
+  }) as IPCHandler<'library:changeFolder'>,
+
   'library:import': (async ({ files }) => {
     try {
-      const result = await runExclusive('import', () => importFiles(files), {
-        describe: ({ tracksAdded }) => ({ tracksAdded }),
-      });
+      const result = await runExclusive({ kind: 'import' }, async () => ({
+        kind: 'import',
+        ...(await importFiles(files)),
+      }));
       if (!result.ran) {
         return { success: false, message: BUSY_MESSAGE, tracksAdded: 0 };
       }

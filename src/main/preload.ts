@@ -39,14 +39,20 @@ const electronHandler = {
     /**
      * Scan a directory for music files and add them to the library
      * @param libraryPath - Path to the directory to scan
-     * @param options.replaceExisting - Switch the library to this folder.
-     *   Songs found in both keep their play counts and playlists
      */
-    scan(
+    scan(libraryPath: string): Promise<IPCResponses['library:scan']> {
+      return ipcRenderer.invoke('library:scan', { libraryPath });
+    },
+
+    /**
+     * Switch the library to a different music folder. Songs found in both
+     * keep their play counts and playlists.
+     * @param libraryPath - Path to the new music folder
+     */
+    changeFolder(
       libraryPath: string,
-      options: { replaceExisting?: boolean } = {},
-    ): Promise<IPCResponses['library:scan']> {
-      return ipcRenderer.invoke('library:scan', { libraryPath, ...options });
+    ): Promise<IPCResponses['library:changeFolder']> {
+      return ipcRenderer.invoke('library:changeFolder', { libraryPath });
     },
 
     /**
@@ -71,7 +77,7 @@ const electronHandler = {
     },
 
     /**
-     * Subscribe to a library task (scan, import, backup) starting.
+     * Subscribe to a library task (scan, folder change, import, backup) starting.
      * @returns Unsubscribe function.
      */
     onTaskStarted(callback: (task: ActiveLibraryTask) => void): () => void {

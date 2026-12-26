@@ -37,8 +37,9 @@ import type {
   IPCEventPayloads,
   IPCEvents,
   LibraryTaskEnded,
-  LibraryTaskKind,
   LibraryTaskProgress,
+  LibraryTaskRequest,
+  LibraryTaskResult,
 } from '../../types/ipc';
 
 const MARKER_FILE = 'library-task.json';
@@ -87,6 +88,27 @@ export function sendLibraryEvent<E extends IPCEvents>(
   sendIpcEvent(mainWindow, channel, ...payload);
 }
 
+/** The task a marker describes, or null if it can't be run again. */
+function parseRequest(
+  marker: Record<string, unknown> | null,
+): LibraryTaskRequest | null {
+  switch (marker?.kind) {
+    case 'scan':
+    case 'import':
+      return { kind: marker.kind };
+    case 'folderChange':
+      return typeof marker.newLibraryPath === 'string'
+        ? { kind: 'folderChange', newLibraryPath: marker.newLibraryPath }
+        : null;
+    case 'backup':
+      return typeof marker.backupPath === 'string'
+        ? { kind: 'backup', backupPath: marker.backupPath }
+        : null;
+    default:
+      return null;
+  }
+}
+
 /**
  * Read the marker left by a task that never finished. Call once at
  * launch, before any new task can overwrite it.
@@ -95,17 +117,9 @@ export function loadInterruptedTask(): void {
   try {
     if (!fs.existsSync(markerPath())) return;
     const parsed = JSON.parse(fs.readFileSync(markerPath(), 'utf-8'));
-    if (['scan', 'import', 'backup'].includes(parsed?.kind)) {
-      interrupted = {
-        kind: parsed.kind,
-        startedAt: Number(parsed.startedAt) || 0,
-        ...(typeof parsed.backupPath === 'string'
-          ? { backupPath: parsed.backupPath }
-          : {}),
-        ...(typeof parsed.newLibraryPath === 'string'
-          ? { newLibraryPath: parsed.newLibraryPath }
-          : {}),
-      };
+    const request = parseRequest(parsed);
+    if (request) {
+      interrupted = { ...request, startedAt: Number(parsed.startedAt) || 0 };
     } else {
       removeMarker();
     }
@@ -130,26 +144,14 @@ export function getActiveTask(): ActiveLibraryTask | null {
   return active;
 }
 
-/** What an interrupted run needs to be run again; kept in the marker. */
-interface TaskDetails {
-  backupPath?: string;
-  newLibraryPath?: string;
-}
-
 /**
- * Take the lock for `kind`. Returns false when another task holds it.
+ * Take the lock for `request`. Returns false when another task holds it.
  * The caller must pair a successful begin with `endTask`.
  */
-function beginTask(kind: LibraryTaskKind, details: TaskDetails = {}): boolean {
+function beginTask(request: LibraryTaskRequest): boolean {
   if (active) return false;
-  active = {
-    kind,
-    startedAt: Date.now(),
-    progress: null,
-    ...(details.newLibraryPath
-      ? { newLibraryPath: details.newLibraryPath }
-      : {}),
-  };
+  const startedAt = Date.now();
+  active = { ...request, startedAt, progress: null };
   stopRequested = false;
   interrupted = null;
   settled = new Promise((resolve) => {
@@ -158,7 +160,8 @@ function beginTask(kind: LibraryTaskKind, details: TaskDetails = {}): boolean {
   try {
     writeFileAtomic(
       markerPath(),
-      JSON.stringify({ kind, startedAt: active.startedAt, ...details }),
+      // Everything an interrupted run needs to be run again.
+      JSON.stringify({ ...request, startedAt }),
     );
   } catch (error) {
     // The task still runs; we only lose interrupted-run detection.
@@ -199,13 +202,12 @@ export function recordProgress(progress: LibraryTaskProgress): void {
  * Release the lock. A stopped task keeps its marker so the next launch
  * reports it as interrupted; any other outcome clears it.
  */
-function endTask(result: Omit<LibraryTaskEnded, 'kind'>): void {
+function endTask(result: LibraryTaskEnded): void {
   if (!active) return;
-  const { kind } = active;
   if (result.outcome !== 'stopped') removeMarker();
   active = null;
   tracksSnapshot = null;
-  sendLibraryEvent('library:taskEnded', { kind, ...result });
+  sendLibraryEvent('library:taskEnded', result);
   settle?.();
   settle = null;
 }
@@ -214,32 +216,29 @@ function endTask(result: Omit<LibraryTaskEnded, 'kind'>): void {
 export type ExclusiveResult<T> = { ran: false } | { ran: true; value: T };
 
 /**
- * Run `fn` under the lock. Resolves to `{ ran: false }` without running
- * it when another task is in progress. Throwing `LibraryTaskStoppedError`
+ * Run `fn` under the lock; what it resolves to is reported with
+ * `library:taskEnded`. Resolves to `{ ran: false }` without running it
+ * when another task is in progress. Throwing `LibraryTaskStoppedError`
  * from `fn` ends the task as stopped (marker kept); any other error ends
  * it as failed. Errors are rethrown for the caller to report.
  */
-export async function runExclusive<T>(
-  kind: LibraryTaskKind,
+export async function runExclusive<T extends LibraryTaskResult>(
+  request: Extract<LibraryTaskRequest, { kind: T['kind'] }>,
   fn: () => Promise<T>,
-  options: {
-    /** Recorded in the marker so an interrupted run can be retried. */
-    details?: TaskDetails;
-    /** Counts to report with a successful `library:taskEnded`. */
-    describe?: (value: T) => Omit<LibraryTaskEnded, 'kind' | 'outcome'>;
-  } = {},
 ): Promise<ExclusiveResult<T>> {
-  if (!beginTask(kind, options.details)) return { ran: false };
+  if (!beginTask(request)) return { ran: false };
+  const { kind } = request;
   try {
     const value = await fn();
-    endTask({ outcome: 'success', ...options.describe?.(value) });
+    endTask({ outcome: 'success', ...value });
     return { ran: true, value };
   } catch (error) {
     if (error instanceof LibraryTaskStoppedError) {
-      endTask({ outcome: 'stopped' });
+      endTask({ outcome: 'stopped', kind });
     } else {
       endTask({
         outcome: 'error',
+        kind,
         message: (error as Error)?.message || 'Unknown error',
       });
     }

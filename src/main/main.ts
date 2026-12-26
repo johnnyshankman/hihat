@@ -47,7 +47,7 @@ import {
   setMainWindow as setLibraryTaskMainWindow,
   stopActiveTask,
 } from './library/libraryTask';
-import type { ActiveLibraryTask, LibraryTaskKind } from '../types/ipc';
+import type { LibraryTaskKind } from '../types/ipc';
 import {
   setMainWindow as setMiniPlayerMainWindow,
   setupMiniPlayerHandlers,
@@ -241,6 +241,12 @@ const QUIT_PROMPTS: Record<
     detail:
       'If you quit now, the songs found so far are kept and hihat will offer to finish the rescan next time it opens.',
   },
+  // Writes nothing until the end, so there is no partial result to keep.
+  folderChange: {
+    message: 'Your music folder is still being changed.',
+    detail:
+      'If you quit now, your current library stays as it is and hihat will offer to change the folder again next time it opens.',
+  },
   import: {
     message: 'Songs are still being imported.',
     detail:
@@ -251,14 +257,6 @@ const QUIT_PROMPTS: Record<
     detail:
       'If you quit now, the files already copied stay in your backup and you can run it again next time.',
   },
-};
-
-// A folder change writes nothing until the end, so there is no partial
-// result to keep.
-const FOLDER_CHANGE_QUIT_PROMPT = {
-  message: 'Your music folder is still being changed.',
-  detail:
-    'If you quit now, your current library stays as it is and hihat will offer to change the folder again next time it opens.',
 };
 
 let quitConfirmed = false;
@@ -275,11 +273,9 @@ const stopTaskAndQuit = async () => {
  * Ask before quitting while a library task runs. Keep Running is the
  * default so an accidental Cmd+Q doesn't cut a long scan short.
  */
-const confirmQuitDuringTask = async (task: ActiveLibraryTask) => {
+const confirmQuitDuringTask = async (kind: LibraryTaskKind) => {
   quitPromptOpen = true;
-  const prompt = task.newLibraryPath
-    ? FOLDER_CHANGE_QUIT_PROMPT
-    : QUIT_PROMPTS[task.kind];
+  const prompt = QUIT_PROMPTS[kind];
   const options: MessageBoxOptions = {
     type: 'warning',
     buttons: ['Keep Running', 'Quit'],
@@ -633,7 +629,7 @@ app.on('before-quit', (event) => {
   const task = getActiveTask();
   if (!task || quitConfirmed) return;
   event.preventDefault();
-  if (!quitPromptOpen) confirmQuitDuringTask(task);
+  if (!quitPromptOpen) confirmQuitDuringTask(task.kind);
 });
 
 // A termination signal (logout, `kill`, Activity Monitor's Quit) can't

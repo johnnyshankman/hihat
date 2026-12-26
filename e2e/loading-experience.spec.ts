@@ -4,36 +4,42 @@ import { TestHelpers } from './helpers/test-helpers';
 // Long enough to observe the loading state reliably on a slow CI box.
 const SLOW_LOAD_MS = '2500';
 
+type EntranceSample = { opacity: number; scrollTop: number };
+
 /**
- * Sample the track table once per animation frame until it has been on
- * screen for `frames` frames. Returns per-frame opacity of the table and
- * the scroll container's scrollTop, so specs can check that the entrance
- * fade actually ran (and that any restore-scroll happened while the table
- * was still faded out).
+ * Record the track table once per animation frame, from the first frame it
+ * is on screen, on the next page load. Call before `page.reload()`: the
+ * recorder has to run inside the page from the start, because the entrance
+ * fade is short enough to finish before a slow runner could begin sampling
+ * from the test side.
  */
-async function sampleTableEntrance(page: Page, frames = 40) {
-  return page.evaluate(
-    (frameCount) =>
-      new Promise<{ opacity: number; scrollTop: number }[]>((resolve) => {
-        const samples: { opacity: number; scrollTop: number }[] = [];
-        const tick = () => {
-          const table = document.querySelector('.vt-table');
-          const container = document.querySelector(
-            '[data-testid="vt-container"]',
-          );
-          if (table && container) {
-            samples.push({
-              opacity: Number(getComputedStyle(table).opacity),
-              scrollTop: container.scrollTop,
-            });
-          }
-          if (samples.length >= frameCount) resolve(samples);
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    frames,
-  );
+async function recordTableEntrance(page: Page, frames = 40) {
+  await page.addInitScript((frameCount) => {
+    const samples: EntranceSample[] = [];
+    (window as any).tableEntranceSamples = samples;
+    const tick = () => {
+      const table = document.querySelector('.vt-table');
+      const container = document.querySelector('[data-testid="vt-container"]');
+      if (table && container) {
+        samples.push({
+          opacity: Number(getComputedStyle(table).opacity),
+          scrollTop: container.scrollTop,
+        });
+      }
+      if (samples.length < frameCount) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, frames);
+
+  /** Resolves with the samples once all frames have been recorded. */
+  return async (): Promise<EntranceSample[]> => {
+    await page.waitForFunction(
+      (frameCount) =>
+        (window as any).tableEntranceSamples?.length >= frameCount,
+      frames,
+    );
+    return page.evaluate(() => (window as any).tableEntranceSamples);
+  };
 }
 
 /** Resolve once every finite CSS animation on the page has finished. */
@@ -154,9 +160,10 @@ test.describe('Loading experience', () => {
       );
 
       // Relaunch the renderer against the same database.
+      const tableEntrance = await recordTableEntrance(page);
       await page.reload();
       await TestHelpers.waitForTracks(page);
-      const samples = await sampleTableEntrance(page, 40);
+      const samples = await tableEntrance();
 
       const target = page.locator(`[data-track-id="${targetId}"]`);
       await expect(target).toBeInViewport();
