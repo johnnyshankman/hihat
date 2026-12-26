@@ -73,7 +73,7 @@ No ads, no accounts, no internet — just your music.
 5. Wait for the import to complete (about 1 minute per 10,000 songs)
 6. Your library is ready to start playing!
 
-![hihat first-time setup showing the Settings drawer with Library Location folder picker](screenshots/setup-library-location.png)
+![hihat first-time setup showing the Settings drawer with the Music Folder setting](screenshots/setup-library-location.png)
 
 ### Updating hihat
 
