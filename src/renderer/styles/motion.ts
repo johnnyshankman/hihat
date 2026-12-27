@@ -5,7 +5,6 @@
  * both.
  */
 export const duration = {
-  instant: 'var(--motion-instant)',
   fast: 'var(--motion-fast)',
   base: 'var(--motion-base)',
   slow: 'var(--motion-slow)',
@@ -16,14 +15,19 @@ export const easing = {
   standard: 'var(--ease-standard)',
 } as const;
 
+const transitionOf =
+  (timing: string) =>
+  (...properties: string[]): string =>
+    properties.map((property) => `${property} ${timing}`).join(', ');
+
 /**
- * `transition` values for hover feedback on buttons and clickable rows, so
- * they all share one rhythm: quick as the pointer arrives, softer as it
- * leaves. Put `leave` on the element and `enter` on its :hover.
+ * `transition` values for hover feedback, so all of it shares one rhythm.
+ * Put `leave` on the element and `enter` on its :hover. MUI buttons already
+ * have both from the theme.
  */
 export const hoverTransition = {
-  enter: (property: string): string => `${property} ${duration.instant} linear`,
-  leave: (property: string): string => `${property} ${duration.fast} ease-out`,
+  enter: transitionOf('var(--hover-enter)'),
+  leave: transitionOf('var(--hover-leave)'),
 } as const;
 
 /** Global keyframes declared in App.css. */

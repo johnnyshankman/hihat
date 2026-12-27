@@ -6,6 +6,7 @@
  */
 
 import { createTheme, ThemeOptions } from '@mui/material/styles';
+import { hoverTransition } from './motion';
 
 declare module '@mui/material/styles' {
   interface Palette {
@@ -23,6 +24,12 @@ declare module '@mui/material/styles' {
     sheetGroup?: string;
   }
 }
+
+/** Replaces MUI's own hover timing with the app's. */
+const hoverTiming = (...properties: string[]) => ({
+  transition: hoverTransition.leave(...properties),
+  '&:hover': { transition: hoverTransition.enter(...properties) },
+});
 
 // Base theme options shared between light and dark modes
 const baseThemeOptions: ThemeOptions = {
@@ -66,6 +73,12 @@ const baseThemeOptions: ThemeOptions = {
       styleOverrides: {
         root: {
           textTransform: 'none',
+          ...hoverTiming(
+            'background-color',
+            'box-shadow',
+            'border-color',
+            'color',
+          ),
         },
       },
     },
@@ -79,6 +92,29 @@ const baseThemeOptions: ThemeOptions = {
           '&:hover, &.Mui-focusVisible': {
             backgroundColor: 'transparent',
           },
+          ...hoverTiming('background-color'),
+        },
+      },
+    },
+    MuiListItemButton: {
+      styleOverrides: {
+        root: hoverTiming('background-color'),
+      },
+    },
+    MuiSlider: {
+      styleOverrides: {
+        // Only the halo is hover feedback. The thumb's travel keeps MUI's
+        // timing, which the filled part of the track moves with.
+        thumb: ({ theme }) => {
+          const travel = theme.transitions.create(['left', 'bottom'], {
+            duration: theme.transitions.duration.shortest,
+          });
+          return {
+            transition: `${hoverTransition.leave('box-shadow')}, ${travel}`,
+            '&:hover': {
+              transition: `${hoverTransition.enter('box-shadow')}, ${travel}`,
+            },
+          };
         },
       },
     },

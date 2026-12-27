@@ -3,7 +3,7 @@ import { IconButton, InputAdornment, TextField } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import { useDebouncedValue } from '../utils/hooks';
-import { duration, easing } from '../styles/motion';
+import { hoverTransition } from '../styles/motion';
 
 interface SearchBarProps {
   initialValue: string;
@@ -80,8 +80,12 @@ function SearchBar({
                   padding: '2px',
                   color: 'text.secondary',
                   opacity: 0.6,
-                  transition: `opacity ${duration.fast} ${easing.standard}`,
-                  '&:hover': { opacity: 1, backgroundColor: 'transparent' },
+                  transition: hoverTransition.leave('opacity'),
+                  '&:hover': {
+                    opacity: 1,
+                    backgroundColor: 'transparent',
+                    transition: hoverTransition.enter('opacity'),
+                  },
                 }}
               >
                 <CloseIcon sx={{ fontSize: 14 }} />
@@ -102,22 +106,22 @@ function SearchBar({
             t.palette.mode === 'dark'
               ? 'rgba(255, 255, 255, 0.06)'
               : 'rgba(0, 0, 0, 0.04)',
-          transition: ['background-color', 'border-color', 'box-shadow']
-            .map((prop) => `${prop} ${duration.fast} ${easing.standard}`)
-            .join(', '),
+          transition: hoverTransition.leave('background-color', 'box-shadow'),
           '& fieldset': {
             borderColor: (t) =>
               t.palette.mode === 'dark'
                 ? 'rgba(255, 255, 255, 0.1)'
                 : 'rgba(0, 0, 0, 0.12)',
-            transition: `border-color ${duration.fast} ${easing.standard}`,
+            transition: hoverTransition.leave('border-color'),
           },
           '&:hover': {
             backgroundColor: (t) =>
               t.palette.mode === 'dark'
                 ? 'rgba(255, 255, 255, 0.1)'
                 : 'rgba(0, 0, 0, 0.06)',
+            transition: hoverTransition.enter('background-color', 'box-shadow'),
             '& fieldset': {
+              transition: hoverTransition.enter('border-color'),
               borderColor: (t) =>
                 t.palette.mode === 'dark'
                   ? 'rgba(255, 255, 255, 0.2)'

@@ -37,7 +37,7 @@ import WindowControls from './WindowControls';
 import RenamePlaylistDialog from './RenamePlaylistDialog';
 import CreatePlaylistDialog from './CreatePlaylistDialog';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
-import { fadeIn } from '../styles/motion';
+import { fadeIn, hoverTransition } from '../styles/motion';
 import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
 import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
 
@@ -511,7 +511,10 @@ export default function Sidebar() {
                     }
                     sx={{
                       ...navItemSx,
-                      transition: 'background-color 0.1s, outline 0.1s',
+                      transition: hoverTransition.leave(
+                        'background-color',
+                        'outline',
+                      ),
                       ...(dragOverPlaylistId === playlist.id &&
                         !playlist.isSmart && {
                           backgroundColor: (t) =>

@@ -271,10 +271,8 @@ function ButtonRow({
         minWidth: 72,
         px: 1.25,
         py: 0.5,
-        transition: hoverTransition.leave('background-color'),
         '&:hover': {
           backgroundColor: (t) => alpha(t.palette.text.primary, 0.16),
-          transition: hoverTransition.enter('background-color'),
         },
         '&.Mui-focusVisible': focusRing,
       }}
