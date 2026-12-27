@@ -106,6 +106,8 @@ function Section({ children, title }: SectionProps) {
         sx={{
           backgroundColor: 'sheetGroup',
           borderRadius: '10px',
+          // Row highlights run to the edges and take on the corners.
+          overflow: 'hidden',
           px: 1.5,
           py: 0.25,
         }}
@@ -127,21 +129,25 @@ interface SettingRowProps {
 }
 
 /**
- * Highlights a row that is one big click target. Drawn behind the content and
- * past its edges, so the text stays put and the corners follow the group's.
+ * Highlights a row that is one big click target. Fills the row's whole share
+ * of the group, padding included, and hides the divider it touches.
  */
 const rowHoverSx = {
   cursor: 'pointer',
   isolation: 'isolate',
   position: 'relative',
   '&::before': {
-    borderRadius: '6px',
     content: '""',
-    inset: '2px -8px',
+    // The group's side padding, and the divider's height above the row.
+    inset: '-1px -12px 0',
     position: 'absolute',
     transition: `background-color ${duration.instant} ease-out`,
     zIndex: -1,
   },
+  // The group's own padding above its first row and below its last.
+  '&:first-of-type::before': { top: '-2px' },
+  '&:last-of-type::before': { bottom: '-2px' },
+  '& + &:hover, &:hover + &': { borderColor: 'transparent' },
   '&:hover::before': {
     backgroundColor: 'rowHover',
     transitionTimingFunction: 'linear',

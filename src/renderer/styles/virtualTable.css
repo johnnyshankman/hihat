@@ -141,8 +141,8 @@
   height: 22px;
   cursor: pointer;
   user-select: none;
-  /* Applies as the pointer leaves; :hover below times it arriving. */
-  transition: background-color var(--motion-instant) ease-out;
+  /* Lingers as the pointer leaves; :hover below times it arriving. */
+  transition: background-color var(--motion-fast) ease-out;
 }
 
 .vt-row-even {
@@ -156,11 +156,16 @@
 /* The song a click would select. Selected rows are already highlighted. */
 .vt-row:hover {
   background-color: var(--vt-bg-hover);
-  transition-timing-function: linear;
+  transition: background-color var(--motion-instant) linear;
 }
 
 .vt-row-selected {
   background-color: var(--vt-bg-selected) !important;
+}
+
+/* Selecting is immediate, with the pointer or the keyboard. */
+.vt-row.vt-row-selected {
+  transition: none;
 }
 
 /* Currently playing track — animated diagonal stripes */

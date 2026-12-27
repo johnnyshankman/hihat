@@ -5,7 +5,7 @@
  */
 :root {
   /* Pointer feedback on rows: quick enough to keep up with the cursor. */
-  --motion-instant: 40ms;
+  --motion-instant: 50ms;
   --motion-fast: 150ms;
   --motion-base: 220ms;
   --motion-slow: 320ms;
