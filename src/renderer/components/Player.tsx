@@ -35,7 +35,7 @@ import {
   toggleIconButtonSx,
 } from '../styles/iconButtonStyles';
 import { playerSliderSx } from '../styles/sliderStyles';
-import { duration as motionDuration, fadeIn } from '../styles/motion';
+import { fadeIn, hoverTransition } from '../styles/motion';
 import silenceAudio from '../assets/silence.mp3';
 
 // Album art placeholder component
@@ -659,6 +659,7 @@ export default function Player() {
                 flexShrink: 0,
                 '&:hover .overlay': {
                   opacity: 1,
+                  transition: hoverTransition.enter('opacity'),
                 },
               }}
             >
@@ -680,7 +681,7 @@ export default function Player() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     opacity: 0,
-                    transition: `opacity ${motionDuration.fast}`,
+                    transition: hoverTransition.leave('opacity'),
                   }}
                 >
                   <OpenInNewIcon sx={{ color: 'white' }} />
@@ -719,8 +720,9 @@ export default function Player() {
                       '&:hover': {
                         textDecoration: playbackSource ? 'underline' : 'none',
                         color: playbackSource ? 'primary.main' : 'inherit',
+                        transition: hoverTransition.enter('color'),
                       },
-                      transition: 'color 0.2s',
+                      transition: hoverTransition.leave('color'),
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',

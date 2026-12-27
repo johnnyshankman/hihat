@@ -37,7 +37,7 @@ import WindowControls from './WindowControls';
 import RenamePlaylistDialog from './RenamePlaylistDialog';
 import CreatePlaylistDialog from './CreatePlaylistDialog';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
-import { fadeIn } from '../styles/motion';
+import { fadeIn, hoverTransition } from '../styles/motion';
 import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
 import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
 
@@ -78,7 +78,7 @@ const navItemSx = {
     '& .MuiListItemText-primary': { fontWeight: 600 },
     '&:hover': { backgroundColor: overlay(0.1) },
   },
-  '&:hover': { backgroundColor: overlay(0.04) },
+  '&:hover': { backgroundColor: 'rowHover' },
 } as const;
 
 export default function Sidebar() {
@@ -511,7 +511,10 @@ export default function Sidebar() {
                     }
                     sx={{
                       ...navItemSx,
-                      transition: 'background-color 0.1s, outline 0.1s',
+                      transition: hoverTransition.leave(
+                        'background-color',
+                        'outline',
+                      ),
                       ...(dragOverPlaylistId === playlist.id &&
                         !playlist.isSmart && {
                           backgroundColor: (t) =>

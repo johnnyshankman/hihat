@@ -4,6 +4,12 @@
  * `styles/motion.ts` re-exports these for sx props and keyframes.
  */
 :root {
+  /* The one timing for hover feedback: quick as the pointer arrives, softer
+     as it leaves. MUI's buttons get it from the theme, sx props through
+     hoverTransition in styles/motion.ts. */
+  --hover-enter: 50ms linear;
+  --hover-leave: 150ms ease-out;
+
   --motion-fast: 150ms;
   --motion-base: 220ms;
   --motion-slow: 320ms;

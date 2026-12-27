@@ -22,6 +22,9 @@ export default function useTableThemeVars(): void {
     // so the value lives with the rest of the palette, not inline here.
     root.style.setProperty('--vt-bg-even', theme.palette.tableStripe);
 
+    // Row under the pointer
+    root.style.setProperty('--vt-bg-hover', theme.palette.rowHover);
+
     // Selected row
     root.style.setProperty(
       '--vt-bg-selected',

@@ -4,7 +4,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import MinimizeIcon from '@mui/icons-material/Remove';
 import MaximizeIcon from '@mui/icons-material/CropSquare';
 import RestoreIcon from '@mui/icons-material/FilterNone';
-import { duration } from '../styles/motion';
+import { hoverTransition } from '../styles/motion';
 
 export default function WindowControls() {
   const [isMaximized, setIsMaximized] = useState(false);
@@ -24,6 +24,7 @@ export default function WindowControls() {
               '& .MuiSvgIcon-root': {
                 opacity: 1,
                 color: 'black',
+                transition: hoverTransition.enter('opacity'),
               },
             },
             padding: 0,
@@ -33,7 +34,7 @@ export default function WindowControls() {
             sx={{
               fontSize: '8px',
               opacity: 0,
-              transition: `opacity ${duration.fast}`,
+              transition: hoverTransition.leave('opacity'),
             }}
           />
         </IconButton>
@@ -51,6 +52,7 @@ export default function WindowControls() {
               '& .MuiSvgIcon-root': {
                 opacity: 1,
                 color: 'black',
+                transition: hoverTransition.enter('opacity'),
               },
             },
             padding: 0,
@@ -60,7 +62,7 @@ export default function WindowControls() {
             sx={{
               fontSize: '8px',
               opacity: 0,
-              transition: `opacity ${duration.fast}`,
+              transition: hoverTransition.leave('opacity'),
             }}
           />
         </IconButton>
@@ -82,6 +84,7 @@ export default function WindowControls() {
               '& .MuiSvgIcon-root': {
                 opacity: 1,
                 color: 'black',
+                transition: hoverTransition.enter('opacity'),
               },
             },
             padding: 0,
@@ -92,7 +95,7 @@ export default function WindowControls() {
               sx={{
                 fontSize: '8px',
                 opacity: 0,
-                transition: `opacity ${duration.fast}`,
+                transition: hoverTransition.leave('opacity'),
               }}
             />
           ) : (
@@ -100,7 +103,7 @@ export default function WindowControls() {
               sx={{
                 fontSize: '8px',
                 opacity: 0,
-                transition: `opacity ${duration.fast}`,
+                transition: hoverTransition.leave('opacity'),
               }}
             />
           )}

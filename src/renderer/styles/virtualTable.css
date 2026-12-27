@@ -141,6 +141,8 @@
   height: 22px;
   cursor: pointer;
   user-select: none;
+  /* Fades as the pointer leaves. It arrives at once, see :hover below. */
+  transition: box-shadow var(--hover-leave);
 }
 
 .vt-row-even {
@@ -149,6 +151,18 @@
 
 .vt-row-odd {
   background-color: var(--vt-bg-default);
+}
+
+/*
+ * The song a click would select. Selected rows are already highlighted.
+ * A shadow big enough to fill the row, so the tint lies over the row's own
+ * background: on its own it's nearly the same color as the light stripe.
+ * No fade in: a quick sweep spends about a frame on each row, so rows would
+ * leave before they had visibly lit up and look skipped.
+ */
+.vt-row:not(.vt-row-selected, .vt-row-playing-selected):hover {
+  box-shadow: inset 0 0 0 22px var(--vt-bg-hover);
+  transition: none;
 }
 
 .vt-row-selected {

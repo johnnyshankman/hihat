@@ -15,6 +15,21 @@ export const easing = {
   standard: 'var(--ease-standard)',
 } as const;
 
+const transitionOf =
+  (timing: string) =>
+  (...properties: string[]): string =>
+    properties.map((property) => `${property} ${timing}`).join(', ');
+
+/**
+ * `transition` values for hover feedback, so all of it shares one rhythm.
+ * Put `leave` on the element and `enter` on its :hover. MUI buttons already
+ * have both from the theme.
+ */
+export const hoverTransition = {
+  enter: transitionOf('var(--hover-enter)'),
+  leave: transitionOf('var(--hover-leave)'),
+} as const;
+
 /** Global keyframes declared in App.css. */
 export const FADE_IN = 'hihat-fade-in';
 

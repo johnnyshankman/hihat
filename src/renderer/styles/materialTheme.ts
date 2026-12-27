@@ -6,21 +6,30 @@
  */
 
 import { createTheme, ThemeOptions } from '@mui/material/styles';
+import { hoverTransition } from './motion';
 
 declare module '@mui/material/styles' {
   interface Palette {
     tableStripe: string;
+    rowHover: string;
     resizeLine: string;
     sheet: string;
     sheetGroup: string;
   }
   interface PaletteOptions {
     tableStripe?: string;
+    rowHover?: string;
     resizeLine?: string;
     sheet?: string;
     sheetGroup?: string;
   }
 }
+
+/** Replaces MUI's own hover timing with the app's. */
+const hoverTiming = (...properties: string[]) => ({
+  transition: hoverTransition.leave(...properties),
+  '&:hover': { transition: hoverTransition.enter(...properties) },
+});
 
 // Base theme options shared between light and dark modes
 const baseThemeOptions: ThemeOptions = {
@@ -64,6 +73,12 @@ const baseThemeOptions: ThemeOptions = {
       styleOverrides: {
         root: {
           textTransform: 'none',
+          ...hoverTiming(
+            'background-color',
+            'box-shadow',
+            'border-color',
+            'color',
+          ),
         },
       },
     },
@@ -77,6 +92,29 @@ const baseThemeOptions: ThemeOptions = {
           '&:hover, &.Mui-focusVisible': {
             backgroundColor: 'transparent',
           },
+          ...hoverTiming('background-color'),
+        },
+      },
+    },
+    MuiListItemButton: {
+      styleOverrides: {
+        root: hoverTiming('background-color'),
+      },
+    },
+    MuiSlider: {
+      styleOverrides: {
+        // Only the halo is hover feedback. The thumb's travel keeps MUI's
+        // timing, which the filled part of the track moves with.
+        thumb: ({ theme }) => {
+          const travel = theme.transitions.create(['left', 'bottom'], {
+            duration: theme.transitions.duration.shortest,
+          });
+          return {
+            transition: `${hoverTransition.leave('box-shadow')}, ${travel}`,
+            '&:hover': {
+              transition: `${hoverTransition.enter('box-shadow')}, ${travel}`,
+            },
+          };
         },
       },
     },
@@ -104,6 +142,7 @@ export const darkTheme = createTheme({
     },
     divider: '#1A1A1A', // Subtle divider color
     tableStripe: '#020202', // tuned dark zebra contrast
+    rowHover: 'rgba(255, 255, 255, 0.04)', // row under the pointer
     resizeLine: 'rgba(255, 255, 255, 0.25)', // drag-to-resize handle line
     // Side sheet elevation: each step up from the black app is lighter.
     sheet: '#0E0E0E',
@@ -154,6 +193,7 @@ export const lightTheme = createTheme({
       primary: '#000000',
       secondary: '#666666',
     },
+    rowHover: 'rgba(0, 0, 0, 0.04)', // row under the pointer
     resizeLine: 'rgba(0, 0, 0, 0.2)', // drag-to-resize handle line
     // Side sheet elevation: white groups raised off a light gray sheet.
     sheet: '#F2F2F2',

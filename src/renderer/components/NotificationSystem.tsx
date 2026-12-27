@@ -5,6 +5,7 @@ import {
   NotificationsNoneOutlined as BellIcon,
 } from '@mui/icons-material';
 import { useUIStore } from '../stores';
+import { hoverTransition } from '../styles/motion';
 
 const ACCENT_COLORS: Record<string, string> = {
   success: '#28c940',
@@ -278,9 +279,9 @@ export default function NotificationSystem() {
                 borderRadius: '4px',
                 minHeight: '32px',
                 opacity: dismissingIds.has(notification.id) ? 0 : 1,
-                transition:
-                  'opacity 0.2s ease-out, background-color 0.15s ease',
+                transition: `opacity 0.2s ease-out, ${hoverTransition.leave('background-color')}`,
                 '&:hover': {
+                  transition: `opacity 0.2s ease-out, ${hoverTransition.enter('background-color')}`,
                   backgroundColor: 'rgba(255,255,255,0.04)',
                 },
                 animation: 'rowSlideIn 0.3s ease-out',
