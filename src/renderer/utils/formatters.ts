@@ -58,13 +58,16 @@ export function calculateTotalHours(
 }
 
 /**
- * Total length of the given songs in hours and minutes, e.g. "1h5m" or "22m".
- * Rounded to the nearest minute, but never down to nothing.
+ * Total length of the given songs in hours and minutes, e.g. "1h5m" or "22m",
+ * or in seconds when it's under a minute, e.g. "45s".
  */
 export function formatRuntime(tracks: Array<{ duration: number }>): string {
-  const seconds = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
+  const seconds = Math.round(
+    tracks.reduce((sum, t) => sum + (t.duration || 0), 0),
+  );
   if (seconds <= 0) return '';
-  const total = Math.max(1, Math.round(seconds / 60));
+  if (seconds < 60) return `${seconds}s`;
+  const total = Math.round(seconds / 60);
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
   return `${hours ? `${hours}h` : ''}${minutes ? `${minutes}m` : ''}`;

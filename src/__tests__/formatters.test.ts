@@ -52,7 +52,8 @@ describe('formatRuntime', () => {
     [[100, 80], '3m'],
     [[60 * 60], '1h'],
     [[59 * 60 + 40], '1h'],
-    [[10], '1m'],
+    [[20, 25.4], '45s'],
+    [[59.6], '1m'],
     [[], ''],
   ])('formats %j seconds as "%s"', (durations, expected) => {
     expect(formatRuntime(durations.map((duration) => ({ duration })))).toBe(
