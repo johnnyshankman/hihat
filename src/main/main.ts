@@ -128,6 +128,15 @@ const isTest =
   process.env.NODE_ENV === 'test' || process.env.TEST_MODE === 'true';
 const isTestHidden = isTest && process.env.TEST_VISIBLE !== 'true';
 
+// E2E runs launch the app dozens of times, and each launch opens a stream on
+// the system's default output. That churn can upset Bluetooth headphones, so
+// tests play into a fake device instead: playback still advances in real time.
+// `mute-audio` isn't enough, since it still opens the real device. Set
+// TEST_AUDIO=true to hear a test run.
+if (isTest && !app.isPackaged && process.env.TEST_AUDIO !== 'true') {
+  app.commandLine.appendSwitch('disable-audio-output');
+}
+
 if (isDebug) {
   electronDebug();
 }
