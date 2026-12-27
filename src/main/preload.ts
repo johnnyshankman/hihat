@@ -362,6 +362,17 @@ const electronHandler = {
       return ipcRenderer.invoke('tracks:updateMetadata', { id, metadata });
     },
 
+    /** Change album-level fields on several tracks and in their files */
+    updateAlbumMetadata(
+      trackIds: string[],
+      metadata: IPCRequests['tracks:updateAlbumMetadata']['metadata'],
+    ) {
+      return ipcRenderer.invoke('tracks:updateAlbumMetadata', {
+        trackIds,
+        metadata,
+      });
+    },
+
     /**
      * Delete a track from the library
      * @param id - ID of the track to delete
@@ -824,6 +835,17 @@ const electronHandler = {
      */
     get(filePath: string) {
       return ipcRenderer.invoke('albumArt:get', filePath);
+    },
+
+    /**
+     * Replace the artwork in every given track's file with an image the
+     * user picks, or remove it
+     */
+    setForTracks(
+      trackIds: string[],
+      action: IPCRequests['albumArt:setForTracks']['action'],
+    ) {
+      return ipcRenderer.invoke('albumArt:setForTracks', { trackIds, action });
     },
   },
 

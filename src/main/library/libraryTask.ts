@@ -63,6 +63,7 @@ let stopRequested = false;
 let settle: (() => void) | null = null;
 let settled: Promise<void> = Promise.resolve();
 let tracksSnapshot: Track[] | null = null;
+let fileEdit: Promise<unknown> | null = null;
 
 function markerPath(): string {
   return path.join(getDatabaseDir(), MARKER_FILE);
@@ -149,7 +150,7 @@ export function getActiveTask(): ActiveLibraryTask | null {
  * The caller must pair a successful begin with `endTask`.
  */
 function beginTask(request: LibraryTaskRequest): boolean {
-  if (active) return false;
+  if (active || fileEdit) return false;
   const startedAt = Date.now();
   active = { ...request, startedAt, progress: null };
   stopRequested = false;
@@ -244,6 +245,31 @@ export async function runExclusive<T extends LibraryTaskResult>(
     }
     throw error;
   }
+}
+
+/**
+ * Run an edit that rewrites several music files. It's too short to be a
+ * task with progress, but it can't overlap one: a backup could copy a
+ * half-written file, and a folder change would overwrite the edit.
+ */
+export async function runFileEdit<T>(fn: () => Promise<T>): Promise<T> {
+  if (active || fileEdit) throw new Error(BUSY_MESSAGE);
+  const edit = fn();
+  fileEdit = edit;
+  try {
+    return await edit;
+  } finally {
+    fileEdit = null;
+  }
+}
+
+export function isFileEditRunning(): boolean {
+  return fileEdit !== null;
+}
+
+/** Resolves once the running file edit, if any, has finished or failed. */
+export async function waitForFileEdit(): Promise<void> {
+  await fileEdit?.catch(() => undefined);
 }
 
 /** Checkpoint for long loops: throws once a stop has been requested. */

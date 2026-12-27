@@ -28,6 +28,7 @@ type TrackLike = {
   lastPlayed?: string | null;
   albumArtist?: string;
   trackNumber?: number | null;
+  discNumber?: number | null;
 };
 
 const t = (overrides: Partial<TrackLike> = {}): TrackLike => ({
@@ -40,6 +41,33 @@ const sign = (n: number): -1 | 0 | 1 => {
   if (n > 0) return 1;
   return 0;
 };
+
+describe('disc numbers', () => {
+  const disc1 = t({
+    album: 'A',
+    albumArtist: 'X',
+    artist: 'X',
+    trackNumber: 3,
+  });
+  const disc6 = { ...disc1, discNumber: 6, trackNumber: 2 };
+
+  test.each(['artist', 'albumArtist', 'album'])(
+    'the %s sort plays disc 1 before disc 6',
+    (field) => {
+      const compare = getSortingFunction(field);
+      expect(sign(compare(disc1, disc6, false))).toBe(-1);
+      expect(sign(compare(disc1, disc6, true))).toBe(1);
+    },
+  );
+
+  test('the Disc column sorts by number, blanks first', () => {
+    const compare = getSortingFunction('discNumber');
+    const disc2 = t({ discNumber: 2 });
+    expect(sign(compare(disc1, disc2, false))).toBe(-1);
+    expect(sign(compare(disc2, disc6, false))).toBe(-1);
+    expect(sign(compare(disc2, disc6, true))).toBe(1);
+  });
+});
 
 describe('sortByArtist', () => {
   test('orders by artist ascending', () => {

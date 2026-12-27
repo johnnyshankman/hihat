@@ -24,9 +24,11 @@ import {
 import fs from 'fs';
 import path from 'path';
 import * as mm from 'music-metadata';
+import type { IPicture } from 'node-taglib-sharp';
 import log from 'electron-log';
 import * as db from '../db';
-import { IPCHandler } from '../../types/ipc';
+import type { Track } from '../../types/dbTypes';
+import { IPCHandler, type TagWriteResult } from '../../types/ipc';
 import {
   changeLibraryFolder,
   scanLibrary,
@@ -39,8 +41,13 @@ import {
   getInterruptedTask,
   getTracksSnapshot,
   runExclusive,
+  runFileEdit,
 } from '../library/libraryTask';
-import { writeMetadataToFile } from '../library/tagWriter';
+import {
+  readCoverImage,
+  writeAlbumArtToFile,
+  writeMetadataToFile,
+} from '../library/tagWriter';
 import { assertHttpUrl, assertTrustedSender } from './validateSender';
 
 /**
@@ -61,6 +68,36 @@ export const uiHandlers = {
     }
   }) as IPCHandler<'ui:toggleSidebar'>,
 };
+
+/** The tracks with these ids, skipping any that no longer exist. */
+function getTracksByIds(ids: string[]): Track[] {
+  return ids
+    .map((id) => db.getTrackById(id))
+    .filter((track): track is Track => track !== null);
+}
+
+/**
+ * Run a tag write on each track's file, one at a time: each write holds a
+ * whole audio file in memory. One failure doesn't stop the rest.
+ */
+async function writeToFiles(
+  tracks: Track[],
+  write: (track: Track) => Promise<{ success: boolean; message?: string }>,
+): Promise<TagWriteResult> {
+  const failures: TagWriteResult['failures'] = [];
+  // eslint-disable-next-line no-restricted-syntax
+  for (const track of tracks) {
+    // eslint-disable-next-line no-await-in-loop
+    const { success, message } = await write(track);
+    if (!success) {
+      failures.push({
+        filePath: track.filePath,
+        message: message ?? 'Failed to write tags',
+      });
+    }
+  }
+  return { writtenCount: tracks.length - failures.length, failures };
+}
 
 /**
  * Track-related IPC handlers
@@ -191,6 +228,19 @@ export const trackHandlers = {
       };
     }
   }) as IPCHandler<'tracks:updateMetadata'>,
+
+  'tracks:updateAlbumMetadata': (async ({ trackIds, metadata }) => {
+    return runFileEdit(async () => {
+      const updated = getTracksByIds(trackIds).map((track) => ({
+        ...track,
+        ...metadata,
+      }));
+      db.updateTracks(updated);
+      return writeToFiles(updated, (track) =>
+        writeMetadataToFile(track.filePath, track),
+      );
+    });
+  }) as IPCHandler<'tracks:updateAlbumMetadata'>,
 };
 
 /**
@@ -713,10 +763,35 @@ export const fileSystemHandlers = {
 };
 
 /**
+ * Album art IPC handlers. Reading art lives in miniPlayer.ts.
+ */
+export const albumArtHandlers = {
+  // The image dialog opens here rather than in a separate call, so the
+  // renderer can never name a file on disk to be read into the tags.
+  'albumArt:setForTracks': (async ({ trackIds, action }, event) => {
+    let picture: IPicture | null = null;
+    if (action === 'choose') {
+      const { canceled, filePaths } = await showOpenDialogFor(event, {
+        filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png'] }],
+        properties: ['openFile'],
+      });
+      if (canceled || !filePaths[0]) return { canceled: true };
+      picture = readCoverImage(filePaths[0]);
+    }
+    return runFileEdit(() =>
+      writeToFiles(getTracksByIds(trackIds), (track) =>
+        writeAlbumArtToFile(track.filePath, picture),
+      ),
+    );
+  }) as IPCHandler<'albumArt:setForTracks'>,
+};
+
+/**
  * All IPC handlers
  */
 export const ipcHandlers = {
   ...trackHandlers,
+  ...albumArtHandlers,
   ...playlistHandlers,
   ...settingsHandlers,
   ...libraryHandlers,

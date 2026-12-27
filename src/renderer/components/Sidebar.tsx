@@ -13,6 +13,8 @@ import {
   Tooltip,
   Paper,
 } from '@mui/material';
+import { alpha, type Theme } from '@mui/material/styles';
+import AlbumIcon from '@mui/icons-material/Album';
 import LibraryMusicIcon from '@mui/icons-material/LibraryMusic';
 import QueueMusicIcon from '@mui/icons-material/QueueMusic';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
@@ -21,6 +23,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
+import type { Settings } from '../../types/dbTypes';
 import { useLibraryStore, useUIStore } from '../stores';
 import {
   usePlaylists,
@@ -28,6 +31,7 @@ import {
   useDeletePlaylist,
   useUpdatePlaylist,
   useSettings,
+  setLibraryViewMode,
 } from '../queries';
 import WindowControls from './WindowControls';
 import RenamePlaylistDialog from './RenamePlaylistDialog';
@@ -36,6 +40,46 @@ import { mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { fadeIn } from '../styles/motion';
 import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
 import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
+
+/**
+ * The two ways to browse the library. They live here, not in a toolbar or
+ * in Settings, because they only apply to the library: a playlist has an
+ * order of its own that grouping by album would throw away.
+ */
+const LIBRARY_VIEWS = [
+  {
+    Icon: LibraryMusicIcon,
+    label: 'Songs',
+    mode: 'table',
+    testId: 'nav-library',
+    view: 'library',
+  },
+  {
+    Icon: AlbumIcon,
+    label: 'Albums',
+    mode: 'albums',
+    testId: 'nav-albums',
+    view: 'albums',
+  },
+] as const;
+
+/** A translucent overlay that reads on either theme's background. */
+const overlay = (opacity: number) => (t: Theme) =>
+  alpha(t.palette.mode === 'dark' ? '#fff' : '#000', opacity);
+
+const navItemSx = {
+  py: 0.25,
+  px: 1.5,
+  WebkitAppRegion: 'no-drag',
+  borderRadius: 1,
+  mb: 0,
+  '&.Mui-selected': {
+    backgroundColor: overlay(0.08),
+    '& .MuiListItemText-primary': { fontWeight: 600 },
+    '&:hover': { backgroundColor: overlay(0.1) },
+  },
+  '&:hover': { backgroundColor: overlay(0.04) },
+} as const;
 
 export default function Sidebar() {
   // Server state via TanStack Query; we explicitly ignore the loading
@@ -57,7 +101,9 @@ export default function Sidebar() {
   );
   const selectPlaylist = useLibraryStore((state) => state.selectPlaylist);
 
-  const theme = useSettings().data?.theme ?? 'dark';
+  const settings = useSettings().data;
+  const theme = settings?.theme ?? 'dark';
+  const libraryViewMode = settings?.libraryViewMode ?? 'table';
 
   const currentView = useUIStore((state) => state.currentView);
   const setCurrentView = useUIStore((state) => state.setCurrentView);
@@ -80,8 +126,9 @@ export default function Sidebar() {
     isSmart?: boolean;
   } | null>(null);
 
-  const handleViewChange = (view: 'library' | 'playlists') => {
-    setCurrentView(view);
+  const handleLibrarySelect = (mode: Settings['libraryViewMode']) => {
+    setLibraryViewMode(mode);
+    setCurrentView('library');
   };
 
   const handlePlaylistSelect = (playlistId: string) => {
@@ -360,60 +407,35 @@ export default function Sidebar() {
                   Library
                 </Typography>
               </Box>
-              <ListItemButton
-                data-testid="nav-library"
-                data-view="library"
-                onClick={() => handleViewChange('library')}
-                selected={currentView === 'library'}
-                sx={{
-                  py: 0.25,
-                  px: 1.5,
-                  WebkitAppRegion: 'no-drag',
-                  borderRadius: 1,
-                  mb: 0,
-                  '&.Mui-selected': {
-                    backgroundColor: (t) =>
-                      t.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.08)'
-                        : 'rgba(0, 0, 0, 0.08)',
-                    '& .MuiListItemText-primary': {
-                      fontWeight: 600,
-                    },
-                    '&:hover': {
-                      backgroundColor: (t) =>
-                        t.palette.mode === 'dark'
-                          ? 'rgba(255, 255, 255, 0.1)'
-                          : 'rgba(0, 0, 0, 0.1)',
-                    },
-                  },
-                  '&:hover': {
-                    backgroundColor: (t) =>
-                      t.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.04)'
-                        : 'rgba(0, 0, 0, 0.04)',
-                  },
-                }}
-              >
-                <ListItemIcon
-                  sx={{
-                    minWidth: '24px',
-                    opacity: 0.7,
-                  }}
-                >
-                  <LibraryMusicIcon sx={{ fontSize: 16 }} />
-                </ListItemIcon>
-                <ListItemText
-                  primary="All"
-                  slotProps={{
-                    primary: {
-                      sx: {
-                        fontSize: '13px',
-                        fontWeight: currentView === 'library' ? 600 : 400,
-                      },
-                    },
-                  }}
-                />
-              </ListItemButton>
+              {LIBRARY_VIEWS.map(({ Icon, label, mode, testId, view }) => {
+                const selected =
+                  currentView === 'library' && libraryViewMode === mode;
+                return (
+                  <ListItemButton
+                    key={mode}
+                    data-testid={testId}
+                    data-view={view}
+                    onClick={() => handleLibrarySelect(mode)}
+                    selected={selected}
+                    sx={navItemSx}
+                  >
+                    <ListItemIcon sx={{ minWidth: '24px', opacity: 0.7 }}>
+                      <Icon sx={{ fontSize: 16 }} />
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={label}
+                      slotProps={{
+                        primary: {
+                          sx: {
+                            fontSize: '13px',
+                            fontWeight: selected ? 600 : 400,
+                          },
+                        },
+                      }}
+                    />
+                  </ListItemButton>
+                );
+              })}
             </Box>
 
             {/* Playlists section */}
@@ -488,11 +510,7 @@ export default function Sidebar() {
                       selectedPlaylistId === playlist.id
                     }
                     sx={{
-                      py: 0.25,
-                      px: 1.5,
-                      WebkitAppRegion: 'no-drag',
-                      borderRadius: 1,
-                      mb: 0,
+                      ...navItemSx,
                       transition: 'background-color 0.1s, outline 0.1s',
                       ...(dragOverPlaylistId === playlist.id &&
                         !playlist.isSmart && {
@@ -503,27 +521,6 @@ export default function Sidebar() {
                           outline: (t) =>
                             `1px solid ${t.palette.mode === 'dark' ? 'rgba(66, 165, 245, 0.5)' : 'rgba(33, 150, 243, 0.5)'}`,
                         }),
-                      '&.Mui-selected': {
-                        backgroundColor: (t) =>
-                          t.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.08)'
-                            : 'rgba(0, 0, 0, 0.08)',
-                        '& .MuiListItemText-primary': {
-                          fontWeight: 600,
-                        },
-                        '&:hover': {
-                          backgroundColor: (t) =>
-                            t.palette.mode === 'dark'
-                              ? 'rgba(255, 255, 255, 0.1)'
-                              : 'rgba(0, 0, 0, 0.1)',
-                        },
-                      },
-                      '&:hover': {
-                        backgroundColor: (t) =>
-                          t.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.04)'
-                            : 'rgba(0, 0, 0, 0.04)',
-                      },
                     }}
                   >
                     <ListItemIcon

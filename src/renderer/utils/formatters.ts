@@ -58,6 +58,22 @@ export function calculateTotalHours(
 }
 
 /**
+ * Total length of the given songs in hours and minutes, e.g. "1h5m" or "22m",
+ * or in seconds when it's under a minute, e.g. "45s".
+ */
+export function formatRuntime(tracks: Array<{ duration: number }>): string {
+  const seconds = Math.round(
+    tracks.reduce((sum, t) => sum + (t.duration || 0), 0),
+  );
+  if (seconds <= 0) return '';
+  if (seconds < 60) return `${seconds}s`;
+  const total = Math.round(seconds / 60);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return `${hours ? `${hours}h` : ''}${minutes ? `${minutes}m` : ''}`;
+}
+
+/**
  * Format a "time remaining" estimate from elapsed wall-clock time and
  * file counts. Returns an empty string when the estimate would be too
  * volatile to be useful (very small samples / very recent start).
@@ -96,4 +112,10 @@ export function formatEta(
   const hours = Math.floor(etaMs / 3_600_000);
   const minutes = Math.ceil((etaMs % 3_600_000) / 60_000);
   return `${hours} hour${hours !== 1 ? 's' : ''} ${minutes} minute${minutes !== 1 ? 's' : ''}`;
+}
+
+/** Whole number typed into a tag field, or null if it isn't one. */
+export function parseNum(val: string): number | null {
+  const n = parseInt(val, 10);
+  return Number.isNaN(n) ? null : n;
 }

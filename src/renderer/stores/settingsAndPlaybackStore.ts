@@ -19,6 +19,7 @@ import {
   updateMediaSession,
 } from '../utils/trackSelectionUtils';
 import { playbackTracker, updatePlayCount } from '../utils/playbackTracker';
+import { filterTracks } from '../utils/trackFilters';
 import {
   clearPlayerQueue,
   preloadNextInQueue,
@@ -130,6 +131,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             state.playbackContextBrowserFilter?.artist || null,
             state.shuffleHistory,
             state.playbackContextBrowserFilter?.album || null,
+            state.playbackSourcePlaylistId,
             excludeIds,
           ) ?? null
         );
@@ -324,6 +326,20 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
         }
       },
 
+      // Pick up new tags or artwork for the current song after an edit. The
+      // new object reference is what makes Player reload the artwork and
+      // pass the song on to the mini player.
+      refreshCurrentTrack: (editedIds) => {
+        const { currentTrack } = get();
+        if (!currentTrack || !editedIds.includes(currentTrack.id)) return;
+        const latest = getTracksSnapshot()?.indexes.trackIndex.get(
+          currentTrack.id,
+        );
+        if (!latest) return;
+        set({ currentTrack: { ...latest } });
+        updateMediaSession(latest);
+      },
+
       setVolume: (volume) => {
         // Apply to the audio engine synchronously so the user hears the
         // change at click-time, then mirror into the TanStack Query
@@ -437,6 +453,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             browserFilter.artist,
             state.shuffleHistory,
             browserFilter.album,
+            playlistId,
           );
 
           syncPlayerQueue(state.player, {
@@ -576,6 +593,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
               artistFilter,
               state.shuffleHistory,
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             if (!nextSong) {
@@ -589,20 +607,10 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             let totalAvailableTracks = 0;
 
             if (state.playbackSource === 'library') {
-              let filtered = library;
-              if (artistFilter) {
-                filtered = filtered.filter(
-                  (t) =>
-                    (t.albumArtist || t.artist || 'Unknown Artist') ===
-                    artistFilter,
-                );
-              }
-              if (albumFilter) {
-                filtered = filtered.filter(
-                  (t) => (t.album || 'Unknown Album') === albumFilter,
-                );
-              }
-              totalAvailableTracks = filtered.length;
+              totalAvailableTracks = filterTracks(library, {
+                artist: artistFilter,
+                album: albumFilter,
+              }).length;
             } else if (state.playbackSource === 'playlist') {
               const playlist = playlists.find(
                 (p) => p.id === state.playbackSourcePlaylistId,
@@ -658,6 +666,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
                 Boolean,
               ),
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             flushPlaybackTracking(state);
@@ -709,6 +718,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             artistFilter,
             state.shuffleHistory,
             albumFilter,
+            state.playbackSourcePlaylistId,
           );
 
           if (!nextSong) {
@@ -724,6 +734,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             artistFilter,
             state.shuffleHistory,
             albumFilter,
+            state.playbackSourcePlaylistId,
           );
 
           flushPlaybackTracking(state);
@@ -870,6 +881,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
               [], // Empty shuffle history since we handle it above
               artistFilter,
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             if (!previousSong) {
@@ -1394,6 +1406,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
               artistFilter,
               state.shuffleHistory,
               albumFilter,
+              state.playbackSourcePlaylistId,
             );
 
             if (!nextSong) {
@@ -1407,20 +1420,10 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             let totalAvailableTracks = 0;
 
             if (state.playbackSource === 'library') {
-              let filtered = library;
-              if (artistFilter) {
-                filtered = filtered.filter(
-                  (t) =>
-                    (t.albumArtist || t.artist || 'Unknown Artist') ===
-                    artistFilter,
-                );
-              }
-              if (albumFilter) {
-                filtered = filtered.filter(
-                  (t) => (t.album || 'Unknown Album') === albumFilter,
-                );
-              }
-              totalAvailableTracks = filtered.length;
+              totalAvailableTracks = filterTracks(library, {
+                artist: artistFilter,
+                album: albumFilter,
+              }).length;
             } else if (state.playbackSource === 'playlist') {
               const playlist = playlists.find(
                 (p) => p.id === state.playbackSourcePlaylistId,
@@ -1509,6 +1512,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             artistFilter,
             state.shuffleHistory,
             albumFilter,
+            state.playbackSourcePlaylistId,
           );
 
           if (!nextSong) {

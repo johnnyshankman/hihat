@@ -73,7 +73,7 @@ No ads, no accounts, no internet — just your music.
 5. Wait for the import to complete (about 1 minute per 10,000 songs)
 6. Your library is ready to start playing!
 
-![hihat first-time setup showing the Settings drawer with Library Location folder picker](screenshots/setup-library-location.png)
+![hihat first-time setup showing the Settings drawer with the Music Folder setting](screenshots/setup-library-location.png)
 
 ### Updating hihat
 
@@ -107,6 +107,8 @@ To install an update:
 **Organization**
 * Custom playlists
 * Smart playlists: Recently Added, Recently Played, and Most Played (all updated automatically)
+* Browse your library as a table of songs or as albums with cover art
+* Edit an album's details and artwork in one step
 * Browser panel for filtering by album artist and album
 * Quick search and sort
 * Customizable column visibility

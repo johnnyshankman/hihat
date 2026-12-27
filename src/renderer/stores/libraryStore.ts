@@ -20,16 +20,11 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
   // ── State ───────────────────────────────────────────────────────
   selectedPlaylistId: null,
   selectedTrackId: null,
-  lastViewedTrackId: null,
+  lastViewedTrackIds: { table: null, albums: null },
 
   libraryViewState: {
     sorting: [{ id: 'albumArtist', desc: false }],
     filtering: '',
-  },
-  playlistViewState: {
-    sorting: [{ id: 'albumArtist', desc: false }],
-    filtering: '',
-    playlistId: null,
   },
 
   browserFilters: {},
@@ -38,28 +33,7 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
 
   // ── Actions ─────────────────────────────────────────────────────
   selectPlaylist: (playlistId: string | null) => {
-    set((state) => {
-      if (!playlistId) {
-        return {
-          selectedPlaylistId: null,
-          playlistViewState: {
-            sorting: state.playlistViewState.sorting,
-            filtering: '',
-            playlistId: null,
-          },
-        };
-      }
-      const savedSort = state.playlistSortPreferences[playlistId];
-      const savedFilter = state.searchFilters[playlistId] ?? '';
-      return {
-        selectedPlaylistId: playlistId,
-        playlistViewState: {
-          sorting: savedSort ?? [{ id: 'albumArtist', desc: false }],
-          filtering: savedFilter,
-          playlistId,
-        },
-      };
-    });
+    set({ selectedPlaylistId: playlistId });
   },
 
   selectTrack: (trackId: string | null) => {
@@ -70,16 +44,10 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
     set({ libraryViewState: { sorting, filtering } });
   },
 
-  updatePlaylistViewState: (
-    sorting: any,
-    filtering: string,
-    playlistId: string | null,
-  ) => {
-    set({ playlistViewState: { sorting, filtering, playlistId } });
-  },
-
-  setLastViewedTrackId: (trackId: string | null) => {
-    set({ lastViewedTrackId: trackId });
+  setLastViewedTrackId: (view, trackId) => {
+    set((state) => ({
+      lastViewedTrackIds: { ...state.lastViewedTrackIds, [view]: trackId },
+    }));
   },
 
   setBrowserFilter: (viewId, filter) => {
@@ -115,16 +83,6 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
           libraryViewState: { ...state.libraryViewState, filtering: filter },
         };
       }
-      if (viewId === state.selectedPlaylistId) {
-        return {
-          searchFilters,
-          playlistViewState: {
-            ...state.playlistViewState,
-            filtering: filter,
-            playlistId: viewId,
-          },
-        };
-      }
       return { searchFilters };
     });
   },
@@ -143,23 +101,12 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
 
     const prevSort = get().playlistSortPreferences[playlistId];
 
-    set((state) => {
-      const playlistSortPreferences = {
+    set((state) => ({
+      playlistSortPreferences: {
         ...state.playlistSortPreferences,
         [playlistId]: sorting,
-      };
-      if (playlistId === state.selectedPlaylistId) {
-        return {
-          playlistSortPreferences,
-          playlistViewState: {
-            ...state.playlistViewState,
-            sorting,
-            playlistId,
-          },
-        };
-      }
-      return { playlistSortPreferences };
-    });
+      },
+    }));
 
     // Persist via TanStack Query: optimistic write to cache, then IPC.
     // We drive this from the store (instead of a hook) because
@@ -181,16 +128,6 @@ const useLibraryStore = create<LibraryStore>((set, get) => ({
         const next = { ...state.playlistSortPreferences };
         if (prevSort) next[playlistId] = prevSort;
         else delete next[playlistId];
-        if (playlistId === state.selectedPlaylistId) {
-          return {
-            playlistSortPreferences: next,
-            playlistViewState: {
-              ...state.playlistViewState,
-              sorting: prevSort ?? state.playlistViewState.sorting,
-              playlistId,
-            },
-          };
-        }
         return { playlistSortPreferences: next };
       });
       if (prevPlaylists) {

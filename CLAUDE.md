@@ -104,6 +104,14 @@ e2e/                        # Playwright E2E tests
 - Migrations run on startup via `addColumnIfNotExists()`
 - Smart playlists use stable `smartPlaylistId` for identification (prevents duplicates on rename)
 
+### Songs and Albums views
+- The library has two views, picked in the sidebar and stored in `settings.libraryViewMode` (`table` / `albums`). Playlists are always tables: they have an order of their own.
+- Write the setting with `setLibraryViewMode()`, which updates the cache synchronously so a newly mounted Library never flashes the other view.
+- Songs and Albums each keep their own scroll position (`libraryStore.lastViewedTrackIds`) and selection. Nothing done in one may move or select anything in the other.
+- Playback order follows the view on screen. `getFilteredAndSortedTrackIds` and `AlbumView` both use `filterTracks` + `groupTracksByAlbum`; keep it that way or Next will disagree with the screen.
+- `AlbumView` is virtualized by album segment. All heights are computed in `utils/albumLayout.ts`, never measured, so if you change the header or row CSS, change the numbers there too.
+- Album edits apply to the whole album, even when a filter hides some of its songs.
+
 ### Client State (Zustand 5)
 Zustand stores hold **UI and playback runtime state only**. Server-owned data (tracks, playlists, settings rows) lives in TanStack Query — see the section above.
 

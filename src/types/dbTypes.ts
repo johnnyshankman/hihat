@@ -68,6 +68,7 @@ export interface ColumnVisibility {
   playCount: boolean;
   dateAdded: boolean;
   lastPlayed: boolean;
+  discNumber: boolean;
 }
 
 /**
@@ -86,6 +87,7 @@ export interface Settings {
   sortArtistByAlbumArtist: boolean; // When true, Artist column sorts by albumArtist (with fallback to artist)
   selectedAudioOutputDeviceId: string | null; // Audio output sinkId; null = system default
   sidebarWidth: number | null; // Persisted sidebar width in px; null = default
+  libraryViewMode: 'table' | 'albums'; // Main library presentation mode
 }
 
 /**

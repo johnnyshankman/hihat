@@ -50,7 +50,8 @@ hihat can play through any speaker or headphones your Mac can see — built-in s
 
 The sidebar on the left is your main navigation:
 
-* **All** — click to view your entire music library
+* **Songs** — your entire music library as a sortable table
+* **Albums** — the same library as album covers with their track lists. Search and the browser panel work here too, and playback follows the order you see. Use the **…** button on an album to edit its details or change its artwork
 * **Playlists** — your user-created playlists and smart playlists (marked with a sparkle icon)
 * **Settings icon** (gear) — opens the Settings drawer
 * **Toggle** — collapse or expand the sidebar with the toggle button, or press `Cmd+S`
@@ -86,7 +87,7 @@ The toolbar at the top of the track list holds all the tools for finding and org
 
 **Sorting:** Click any column header to sort ascending or descending.
 
-**Column visibility:** Right-click any column header to show or hide columns (Title, Artist, Album, Album Artist, Genre, Time, Play Count, Date Added, Last Played).
+**Column visibility:** Right-click any column header to show or hide columns (Title, Artist, Album, Album Artist, Genre, Time, Play Count, Date Added, Last Played, Disc).
 
 ![hihat library with search bar active and Browser panel open at the top](screenshots/usage-search-artist-browser.png)
 

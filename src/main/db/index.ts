@@ -24,6 +24,19 @@ import writeFileAtomic from './atomicWrite';
 
 // Import BrowserWindow for sending events
 
+const DEFAULT_COLUMNS: ColumnVisibility = {
+  title: true,
+  artist: true,
+  album: true,
+  albumArtist: true,
+  genre: true,
+  duration: true,
+  playCount: true,
+  dateAdded: true,
+  lastPlayed: true,
+  discNumber: true,
+};
+
 // Database file path
 // Use separate directories for development and production to prevent settings conflicts
 const getUserDataPath = () => {
@@ -318,6 +331,13 @@ function runMigrations(): void {
 
     // Migration 12: sidebarWidth (px; null = default width).
     addColumnIfNotExists('settings', 'sidebarWidth', 'INTEGER');
+
+    // Migration 13: libraryViewMode ('table' = Songs, 'albums' = Albums).
+    addColumnIfNotExists(
+      'settings',
+      'libraryViewMode',
+      "TEXT NOT NULL DEFAULT 'table'",
+    );
   } catch (error) {
     console.error('Error running database migrations:', error);
   }
@@ -441,25 +461,12 @@ function initDefaultSettings(): void {
         .get() as { count: number };
 
       if (settingsCount && settingsCount.count === 0) {
-        // Default column visibility
-        const defaultColumns: ColumnVisibility = {
-          title: true,
-          artist: true,
-          album: true,
-          albumArtist: true,
-          genre: true,
-          duration: true,
-          playCount: true,
-          dateAdded: true,
-          lastPlayed: true,
-        };
-
         // Default settings
         const defaultSettings: Settings = {
           id: 'app-settings',
           libraryPath: '',
           theme: 'dark',
-          columns: defaultColumns,
+          columns: DEFAULT_COLUMNS,
           lastPlayedSongId: null,
           volume: 1.0,
           columnWidths: null,
@@ -468,13 +475,14 @@ function initDefaultSettings(): void {
           sortArtistByAlbumArtist: true,
           selectedAudioOutputDeviceId: null,
           sidebarWidth: null,
+          libraryViewMode: 'table',
         };
 
         // Insert default settings
         db.prepare(
           `
-          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth, libraryViewMode)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         ).run(
           defaultSettings.id,
@@ -489,6 +497,7 @@ function initDefaultSettings(): void {
           defaultSettings.sortArtistByAlbumArtist ? 1 : 0,
           defaultSettings.selectedAudioOutputDeviceId,
           defaultSettings.sidebarWidth,
+          defaultSettings.libraryViewMode,
         );
       }
     } catch (error) {
@@ -500,24 +509,12 @@ function initDefaultSettings(): void {
       createTables();
 
       // Try again with the table created
-      const defaultColumns: ColumnVisibility = {
-        title: true,
-        artist: true,
-        album: true,
-        albumArtist: true,
-        genre: true,
-        duration: true,
-        playCount: true,
-        dateAdded: true,
-        lastPlayed: true,
-      };
-
       // Default settings
       const defaultSettings: Settings = {
         id: 'app-settings',
         libraryPath: '',
         theme: 'dark',
-        columns: defaultColumns,
+        columns: DEFAULT_COLUMNS,
         lastPlayedSongId: null,
         volume: 1.0,
         columnWidths: null,
@@ -526,13 +523,14 @@ function initDefaultSettings(): void {
         sortArtistByAlbumArtist: true,
         selectedAudioOutputDeviceId: null,
         sidebarWidth: null,
+        libraryViewMode: 'table',
       };
 
       // Insert default settings
       db.prepare(
         `
-        INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO settings (id, libraryPath, theme, columns, lastPlayedSongId, volume, columnWidths, librarySorting, columnOrder, sortArtistByAlbumArtist, selectedAudioOutputDeviceId, sidebarWidth, libraryViewMode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       ).run(
         defaultSettings.id,
@@ -547,6 +545,7 @@ function initDefaultSettings(): void {
         defaultSettings.sortArtistByAlbumArtist ? 1 : 0,
         defaultSettings.selectedAudioOutputDeviceId,
         defaultSettings.sidebarWidth,
+        defaultSettings.libraryViewMode,
       );
     }
   } catch (outerError) {
@@ -1537,6 +1536,7 @@ interface RawSettingsRow {
   sortArtistByAlbumArtist: number | null;
   selectedAudioOutputDeviceId: string | null;
   sidebarWidth: number | null;
+  libraryViewMode: string | null;
 }
 
 /**
@@ -1588,7 +1588,8 @@ function parseSettingsRow(raw: RawSettingsRow): Settings {
     // Narrow the raw TEXT to the `'dark' | 'light'` union; anything
     // unexpected (corrupted row, future value) falls back to 'dark'.
     theme: raw.theme === 'light' ? 'light' : 'dark',
-    columns: JSON.parse(raw.columns),
+    // Settings saved before a column existed don't mention it.
+    columns: { ...DEFAULT_COLUMNS, ...JSON.parse(raw.columns) },
     lastPlayedSongId: raw.lastPlayedSongId || null,
     volume: raw.volume || 1.0,
     columnWidths: parsedColumnWidths,
@@ -1604,6 +1605,7 @@ function parseSettingsRow(raw: RawSettingsRow): Settings {
     selectedAudioOutputDeviceId: raw.selectedAudioOutputDeviceId || null,
     // null covers pre-migration rows; the renderer clamps the value.
     sidebarWidth: sanitizeSidebarWidth(raw.sidebarWidth),
+    libraryViewMode: raw.libraryViewMode === 'albums' ? 'albums' : 'table',
   };
 }
 
@@ -1619,17 +1621,7 @@ export function getSettings(): Settings {
         id: 'app-settings',
         libraryPath: '',
         theme: 'dark',
-        columns: {
-          title: true,
-          artist: true,
-          album: true,
-          albumArtist: true,
-          genre: true,
-          duration: true,
-          playCount: true,
-          dateAdded: true,
-          lastPlayed: true,
-        },
+        columns: DEFAULT_COLUMNS,
         lastPlayedSongId: null,
         volume: 1.0,
         columnWidths: null,
@@ -1638,6 +1630,7 @@ export function getSettings(): Settings {
         sortArtistByAlbumArtist: true,
         selectedAudioOutputDeviceId: null,
         sidebarWidth: null,
+        libraryViewMode: 'table',
       };
     }
 
@@ -1665,17 +1658,7 @@ export function getSettings(): Settings {
       id: 'app-settings',
       libraryPath: '',
       theme: 'dark',
-      columns: {
-        title: true,
-        artist: true,
-        album: true,
-        albumArtist: true,
-        genre: true,
-        duration: true,
-        playCount: true,
-        dateAdded: true,
-        lastPlayed: true,
-      },
+      columns: DEFAULT_COLUMNS,
       lastPlayedSongId: null,
       volume: 1.0,
       columnWidths: null,
@@ -1684,6 +1667,7 @@ export function getSettings(): Settings {
       sortArtistByAlbumArtist: true,
       selectedAudioOutputDeviceId: null,
       sidebarWidth: null,
+      libraryViewMode: 'table',
     };
   }
 }
@@ -1712,7 +1696,8 @@ export function updateSettings(settings: Settings): boolean {
           columnOrder = ?,
           sortArtistByAlbumArtist = ?,
           selectedAudioOutputDeviceId = ?,
-          sidebarWidth = ?
+          sidebarWidth = ?,
+          libraryViewMode = ?
         WHERE id = ?
       `,
         )
@@ -1730,6 +1715,7 @@ export function updateSettings(settings: Settings): boolean {
           settings.sortArtistByAlbumArtist ? 1 : 0,
           settings.selectedAudioOutputDeviceId || null,
           sanitizeSidebarWidth(settings.sidebarWidth),
+          settings.libraryViewMode,
           settings.id,
         );
 
@@ -2158,6 +2144,42 @@ export function endBatchMode(): void {
   persistNow();
 }
 
+/** Apply several changes in memory, or none of them if one fails. */
+function inTransaction(fn: () => void): void {
+  db.exec('BEGIN');
+  try {
+    fn();
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * Update several tracks with a single write to disk: all of them, or none
+ * if any part fails. Not for use while a scan or import is batching writes.
+ */
+export function updateTracks(tracks: Track[]): void {
+  const previous = tracks
+    .map(({ id }) => getTrackById(id))
+    .filter((track): track is Track => track !== null);
+
+  beginBatchMode();
+  try {
+    inTransaction(() => tracks.forEach(updateTrack));
+    try {
+      writeDatabase();
+    } catch (error) {
+      inTransaction(() => previous.forEach(updateTrack));
+      throw error;
+    }
+  } finally {
+    // Not endBatchMode: that writes again and hides a failure.
+    batchMode = false;
+  }
+}
+
 interface LibraryContents {
   tracks: Track[];
   playlists: Playlist[];
@@ -2166,17 +2188,12 @@ interface LibraryContents {
 
 /** Swap the in-memory library in one transaction. */
 function swapLibrary({ tracks, playlists, settings }: LibraryContents): void {
-  db.exec('BEGIN');
-  try {
+  inTransaction(() => {
     db.exec('DELETE FROM tracks');
     tracks.forEach(insertTrackRow);
     playlists.forEach(updatePlaylist);
     updateSettings(settings);
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
+  });
 }
 
 /**
