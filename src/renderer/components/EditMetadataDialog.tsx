@@ -9,24 +9,13 @@ import {
   Box,
 } from '@mui/material';
 import { useSettingsAndPlaybackStore, useUIStore } from '../stores';
-import {
-  useUpdateTrackMetadata,
-  getTracksSnapshot,
-  queryClient,
-  queryKeys,
-  type TracksData,
-} from '../queries';
+import { useUpdateTrackMetadata, getTracksSnapshot } from '../queries';
+import { parseNum } from '../utils/formatters';
 
 interface EditMetadataDialogProps {
   open: boolean;
   trackId: string | null;
   onClose: () => void;
-}
-
-function parseNum(val: string): number | null {
-  if (!val.trim()) return null;
-  const n = parseInt(val, 10);
-  return Number.isNaN(n) ? null : n;
 }
 
 export default function EditMetadataDialog({
@@ -106,22 +95,7 @@ export default function EditMetadataDialog({
       });
 
       if (result.success) {
-        // The mutation onSuccess marks tracks as stale; force an
-        // immediate refetch so the cache reflects the new metadata
-        // before we read it back into settingsAndPlaybackStore.
-        await queryClient.refetchQueries({ queryKey: queryKeys.tracks });
-        const updatedTrack = queryClient
-          .getQueryData<TracksData>(queryKeys.tracks)
-          ?.indexes.trackIndex.get(trackId);
-
-        if (updatedTrack) {
-          const { currentTrack } = useSettingsAndPlaybackStore.getState();
-          if (currentTrack && currentTrack.id === trackId) {
-            useSettingsAndPlaybackStore.setState({
-              currentTrack: updatedTrack,
-            });
-          }
-        }
+        useSettingsAndPlaybackStore.getState().refreshCurrentTrack([trackId]);
 
         if (result.fileWriteSuccess) {
           useUIStore

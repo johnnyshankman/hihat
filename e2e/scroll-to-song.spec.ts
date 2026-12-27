@@ -113,4 +113,56 @@ test.describe('Scroll to Song', () => {
 
     await TestHelpers.closeApp(app);
   });
+
+  test('finds the song where it is playing from, whatever is on screen', async () => {
+    const { app, page } = await TestHelpers.launchApp();
+    const title = page.getByTestId('now-playing-title');
+    const playingRow = page.locator('.vt-row-playing');
+    const openPlaylist = async (name: string) => {
+      const item = page.locator('[data-playlist-id]', { hasText: name });
+      await item.click();
+      await expect(item).toHaveClass(/Mui-selected/);
+      return item;
+    };
+
+    // Play from a smart playlist, then look at a different playlist.
+    const source = await openPlaylist('Recently Added');
+    await TestHelpers.waitForTracks(page);
+    await TestHelpers.startPlayback(
+      page,
+      page.locator('[data-track-id]').nth(9),
+    );
+    const upNext = await page
+      .locator('[data-track-id]')
+      .nth(10)
+      .locator('td')
+      .first()
+      .textContent();
+    await openPlaylist('Jazz Favorites');
+    await TestHelpers.waitForTrackCount(page, 3);
+
+    // Next stays in the playlist that's playing, not the one on screen.
+    await page.getByTestId('skip-next-button').click();
+    await expect(title).toHaveText(upNext!);
+
+    await title.click();
+    await expect(source).toHaveClass(/Mui-selected/);
+    await expect(playingRow).toBeInViewport();
+
+    // Play from the library, then leave a search there that hides the song.
+    await page.getByTestId('nav-library').click();
+    await TestHelpers.startPlayback(
+      page,
+      page.locator('[data-track-id]').nth(9),
+    );
+    await page.locator('[aria-label="Show/Hide search"]').click();
+    await page.getByTestId('search-input').fill('Featured Cut');
+    await expect(playingRow).toHaveCount(0);
+    await openPlaylist('Recently Added');
+    await title.click();
+    await expect(page.getByTestId('nav-library')).toHaveClass(/Mui-selected/);
+    await expect(playingRow).toBeInViewport();
+
+    await TestHelpers.closeApp(app);
+  });
 });

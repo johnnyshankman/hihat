@@ -30,7 +30,11 @@ import os from 'os';
 import path from 'path';
 import * as mm from 'music-metadata';
 import { File as TaglibFile } from 'node-taglib-sharp';
-import { writeMetadataToFile } from '../main/library/tagWriter';
+import {
+  readCoverImage,
+  writeAlbumArtToFile,
+  writeMetadataToFile,
+} from '../main/library/tagWriter';
 import { MetadataToWrite } from '../types/dbTypes';
 /* eslint-enable import/first */
 
@@ -194,5 +198,33 @@ describe('M4A tag writes keep the file intact (real taglib)', () => {
     await editAndVerify('First Edit');
     await editAndVerify('Second Edit');
     await editAndVerify('Third Edit');
+  });
+
+  test('replacing and removing artwork leaves the audio untouched', async () => {
+    const original = inspectAudio(FIXTURE);
+    const cover = readCoverImage(path.join(__dirname, '../../icon.png'));
+
+    const setAndVerify = async (picture: typeof cover | null) => {
+      expect(await writeAlbumArtToFile(target, picture)).toEqual({
+        success: true,
+      });
+      const after = inspectAudio(target);
+      expect(after.payload.equals(original.payload)).toBe(true);
+      expect(after.firstChunkRelativeToPayload).toBe(
+        original.firstChunkRelativeToPayload,
+      );
+      const file = TaglibFile.createFromPath(target);
+      try {
+        expect(file.tag.pictures.map((p) => p.data.length)).toEqual(
+          picture ? [picture.data.length] : [],
+        );
+      } finally {
+        file.dispose();
+      }
+    };
+
+    await setAndVerify(cover);
+    await setAndVerify(null);
+    await setAndVerify(cover);
   });
 });

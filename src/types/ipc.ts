@@ -138,6 +138,8 @@ export type Channels =
   | 'tracks:add'
   | 'tracks:update'
   | 'tracks:updateMetadata'
+  | 'tracks:updateAlbumMetadata'
+  | 'albumArt:setForTracks'
   | 'tracks:updatePlayCount'
   | 'tracks:delete'
 
@@ -226,6 +228,21 @@ export type Channels =
   | 'window:maximized';
 
 /**
+ * Album-level fields to change on every track of an album. A field that is
+ * left out keeps whatever each track already has.
+ */
+export type AlbumMetadataChanges = Partial<
+  Pick<MetadataToWrite, 'album' | 'albumArtist' | 'genre' | 'year'>
+>;
+
+/** Outcome of writing tags to several files. */
+export interface TagWriteResult {
+  canceled?: false;
+  writtenCount: number;
+  failures: Array<{ filePath: string; message: string }>;
+}
+
+/**
  * Request types for each IPC channel
  */
 export interface IPCRequests {
@@ -256,6 +273,11 @@ export interface IPCRequests {
     id: string;
     metadata: MetadataToWrite;
   };
+  'tracks:updateAlbumMetadata': {
+    trackIds: string[];
+    metadata: AlbumMetadataChanges;
+  };
+  'albumArt:setForTracks': { trackIds: string[]; action: 'choose' | 'remove' };
   'tracks:updatePlayCount': { id: string; date: string };
   'tracks:delete': { id: string };
 
@@ -401,6 +423,8 @@ export interface IPCResponses {
     fileWriteSuccess: boolean;
     message?: string;
   };
+  'tracks:updateAlbumMetadata': TagWriteResult;
+  'albumArt:setForTracks': { canceled: true } | TagWriteResult;
   'tracks:updatePlayCount': boolean;
   'tracks:delete': boolean;
 

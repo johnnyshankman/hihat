@@ -9,6 +9,7 @@ export {
   useTrack,
   useUpdateTrack,
   useUpdateTrackMetadata,
+  useUpdateAlbumMetadata,
   useUpdatePlayCount,
   useDeleteTrack,
   getTracksSnapshot,
@@ -33,6 +34,7 @@ export {
   useSettings,
   useUpdateSettings,
   getSettingsSnapshot,
+  setLibraryViewMode,
   DEFAULT_COLUMNS,
 } from './settings';
 
@@ -45,7 +47,7 @@ export {
 } from './library';
 
 // Album art
-export { useAlbumArt, useDownloadAlbumArt } from './albumArt';
+export { useAlbumArt, useDownloadAlbumArt, useSetAlbumArt } from './albumArt';
 
 // File system
 export { useFileExists, useDeleteFile } from './fileSystem';

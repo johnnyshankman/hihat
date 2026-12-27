@@ -10,9 +10,9 @@ import { keyframes } from '@mui/system';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import SearchOffRoundedIcon from '@mui/icons-material/SearchOffRounded';
-import { type SortingState, type Row, type Table } from '@tanstack/react-table';
+import { type SortingState, type Table } from '@tanstack/react-table';
 import { type Virtualizer } from '@tanstack/react-virtual';
-import type { Track } from '../../types/dbTypes';
+import type { Settings, Track } from '../../types/dbTypes';
 import {
   useLibraryStore,
   useSettingsAndPlaybackStore,
@@ -40,6 +40,7 @@ import VirtualTable from './VirtualTable';
 import NotificationButton from './NotificationButton';
 import TableSkeleton from './TableSkeleton';
 import LibraryWelcome from './LibraryWelcome';
+import AlbumView, { type AlbumViewHandle } from './AlbumView';
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 import {
   getRowClassName,
@@ -47,6 +48,8 @@ import {
   type TableData,
 } from '../utils/tableConfig';
 import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
+import { groupTracksByAlbum, type AlbumGroup } from '../utils/albumGrouping';
+import { filterTracks } from '../utils/trackFilters';
 import { calculateTotalHours } from '../utils/formatters';
 import { duration, easing, fadeIn } from '../styles/motion';
 
@@ -72,6 +75,15 @@ const DEFAULT_LIBRARY_SORTING: SortingState = [
 // Module-level constant so a missing cache doesn't allocate a new []
 // every render, which would bust downstream useMemo dependencies.
 const EMPTY_TRACKS: Track[] = [];
+const NO_ALBUMS: AlbumGroup[] = [];
+
+interface Selection {
+  selectedTracks: Record<string, boolean>;
+  // Where a Shift+Click range starts. An id, since a row's index changes
+  // with sorting and filtering.
+  lastClickedId: string | null;
+}
+const NO_SELECTION: Selection = { selectedTracks: {}, lastClickedId: null };
 
 export default function Library() {
   // Subscribe directly so the parent doesn't need a drawer prop.
@@ -94,10 +106,6 @@ export default function Library() {
   const deleteTrackMutation = useDeleteTrack();
   const updatePlaylistMutation = useUpdatePlaylist();
   const deleteFileMutation = useDeleteFile();
-  const lastViewedTrackId = useLibraryStore((state) => state.lastViewedTrackId);
-  const setLastViewedTrackId = useLibraryStore(
-    (state) => state.setLastViewedTrackId,
-  );
   // Library's global filter lives in the libraryStore keyed by view ID.
   // Reading it directly here means the store is the single source of truth
   // — no local mirror, no ref, no manual fan-out on change.
@@ -115,6 +123,8 @@ export default function Library() {
   const columnWidths = settings?.columnWidths ?? null;
   const persistedSorting = settings?.librarySorting ?? DEFAULT_LIBRARY_SORTING;
   const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  const viewMode = settings?.libraryViewMode ?? 'table';
+  const isAlbumView = viewMode === 'albums';
   // Re-mint the sorting reference when the artist-comparator toggle flips
   // so @tanstack/react-table's `getSortedRowModel` memo (keyed on the
   // sorting state reference + the pre-sorted row model) invalidates and
@@ -151,6 +161,10 @@ export default function Library() {
   // Ref to store the table instance for scrollToTrack
   const tableRef = useRef<Table<TableData> | null>(null);
 
+  // Set only while the Albums view is on screen. The table's refs keep
+  // pointing at its last instance after it unmounts, so check this first.
+  const albumViewRef = useRef<AlbumViewHandle>(null);
+
   // Ref to track if the table is ready for scrolling (fully rendered with correct sorting)
   const tableReadyRef = useRef<boolean>(false);
 
@@ -164,10 +178,16 @@ export default function Library() {
   const [editMetadataTrackId, setEditMetadataTrackId] = useState<string | null>(
     null,
   );
-  const [selectedTracks, setSelectedTracks] = useState<Record<string, boolean>>(
-    {},
-  );
-  const [lastClickedIndex, setLastClickedIndex] = useState<number | null>(null);
+  // Songs and Albums each keep their own selection.
+  const [selections, setSelections] = useState<
+    Record<Settings['libraryViewMode'], Selection>
+  >({ table: NO_SELECTION, albums: NO_SELECTION });
+  const { selectedTracks, lastClickedId } = selections[viewMode];
+  const updateSelection = (changes: Partial<Selection>) =>
+    setSelections((prev) => ({
+      ...prev,
+      [viewMode]: { ...prev[viewMode], ...changes },
+    }));
   const [multiSelectPlaylistDialogOpen, setMultiSelectPlaylistDialogOpen] =
     useState(false);
   const browserFilters = useLibraryStore((state) => state.browserFilters);
@@ -210,6 +230,21 @@ export default function Library() {
     playTrack(trackId, 'library');
   };
 
+  // useMemo: O(n log n) grouping, skipped while the table is showing.
+  const albums = useMemo(
+    () =>
+      isAlbumView
+        ? groupTracksByAlbum(
+            filterTracks(tracks, {
+              artist: artistFilter,
+              album: albumFilter,
+              search: globalFilter,
+            }),
+          )
+        : NO_ALBUMS,
+    [isAlbumView, tracks, artistFilter, albumFilter, globalFilter],
+  );
+
   const handleContextMenu = (event: React.MouseEvent, trackId: string) => {
     event.preventDefault();
     setContextMenu({
@@ -244,11 +279,19 @@ export default function Library() {
     setMultiSelectPlaylistDialogOpen(false);
   };
 
+  // Set while Songs is waiting to return to its saved position.
+  const restorePendingRef = useRef(false);
+
   // Scroll to a specific track by ID. Stable across renders — refs are
   // stable containers, and the fallback path reads browser filters from
   // the store at call time rather than closing over reactive values.
   const scrollToTrack = useCallback((trackId: string) => {
+    if (albumViewRef.current) {
+      albumViewRef.current.scrollToTrack(trackId);
+      return;
+    }
     if (!rowVirtualizerRef.current) return;
+    restorePendingRef.current = false;
 
     let trackIndex = -1;
     if (tableRef.current) {
@@ -277,6 +320,13 @@ export default function Library() {
   // entrance fade is still transparent.
   const scrollToTrackWhenReady = useCallback(
     (trackId: string, options: { immediate?: boolean } = {}) => {
+      // Album heights are known without rendering, so there's no settling
+      // to wait for beyond any render that's already on its way.
+      if (albumViewRef.current) {
+        requestAnimationFrame(() => scrollToTrack(trackId));
+        return;
+      }
+
       if (options.immediate && tableRef.current?.getRowModel().rows.length) {
         scrollToTrack(trackId);
         return;
@@ -288,6 +338,9 @@ export default function Library() {
       const minWaitMs = 150;
 
       const attemptScroll = () => {
+        // The user has moved on to Albums, which has its own position.
+        if (albumViewRef.current) return;
+
         const elapsedMs = Date.now() - startTime;
 
         const isReady =
@@ -477,11 +530,26 @@ export default function Library() {
         .getState()
         .handleDeletedTracks(selectedTrackIds);
 
-      setSelectedTracks({});
+      // From both views: either may have had these songs selected.
+      const withoutDeleted = (selection: Selection): Selection => ({
+        ...selection,
+        selectedTracks: Object.fromEntries(
+          Object.entries(selection.selectedTracks).filter(
+            ([id]) => !selectedTrackIds.includes(id),
+          ),
+        ),
+      });
+      setSelections((prev) => ({
+        table: withoutDeleted(prev.table),
+        albums: withoutDeleted(prev.albums),
+      }));
 
       if (targetTrackId) {
         setTimeout(() => {
-          scrollToTrack(targetTrackId);
+          // Only if the user is still in the view they deleted from.
+          if (Boolean(albumViewRef.current) === isAlbumView) {
+            scrollToTrack(targetTrackId);
+          }
         }, 300);
       }
 
@@ -495,42 +563,44 @@ export default function Library() {
     }
   };
 
-  // Save visible track on unmount. Read virtualizer + filters inside
-  // the cleanup — the ref is null at mount, and the virtualizer's range
-  // indexes browser-filtered rows, so a stale filter means we save the
-  // wrong track.
+  // Remember the middle visible song when the table goes away, whether for
+  // a playlist or for Albums (which keeps its own position). The table's
+  // own rows are what the virtualizer's range indexes into.
   useEffect(() => {
+    if (isAlbumView) return undefined;
     return () => {
+      // Left before the last position was restored: it still stands.
+      if (restorePendingRef.current) return;
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      const virt = rowVirtualizerRef.current;
-      if (!virt) return;
-      const visibleRange = virt.range;
-      if (!visibleRange) return;
-      const middleIndex = Math.floor(
-        (visibleRange.startIndex + visibleRange.endIndex) / 2,
-      );
-      // Read browser filters fresh from the store at unmount time so
-      // the lookup list matches what the virtualizer was rendering.
-      const libState = useLibraryStore.getState();
-      const af = libState.browserFilters.library?.artist ?? null;
-      const alf = libState.browserFilters.library?.album ?? null;
-      const trackIds = getFilteredAndSortedTrackIds('library', af, alf);
-      if (trackIds[middleIndex]) {
-        setLastViewedTrackId(trackIds[middleIndex]);
+      const range = rowVirtualizerRef.current?.range;
+      if (!range) return;
+      if (range.startIndex === 0) {
+        useLibraryStore.getState().setLastViewedTrackId('table', null);
+        return;
+      }
+      const middleIndex = Math.floor((range.startIndex + range.endIndex) / 2);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const row = tableRef.current?.getRowModel().rows[middleIndex];
+      if (row) {
+        useLibraryStore
+          .getState()
+          .setLastViewedTrackId('table', row.original.id);
       }
     };
-  }, [setLastViewedTrackId]);
+  }, [isAlbumView]);
 
-  // Restore scroll on mount, exactly once. Without the guard this
-  // re-fires on track reloads / filter changes and yanks the user back.
-  // scrollToTrackWhenReady polls for readiness, so no timeout race.
-  const scrollRestoredRef = useRef(false);
+  // Restore scroll once per mount and once per switch between Songs and
+  // Albums, each to its own position. Without the guard this re-fires on
+  // track reloads and yanks the user back.
+  const scrollRestoredForRef = useRef<boolean | null>(null);
   useEffect(() => {
-    if (scrollRestoredRef.current) return;
-    if (!lastViewedTrackId || tracks.length === 0) return;
-    scrollRestoredRef.current = true;
-    scrollToTrackWhenReady(lastViewedTrackId);
-  }, [lastViewedTrackId, tracks.length, scrollToTrackWhenReady]);
+    if (scrollRestoredForRef.current === isAlbumView) return;
+    if (tracks.length === 0) return;
+    scrollRestoredForRef.current = isAlbumView;
+    const trackId = useLibraryStore.getState().lastViewedTrackIds[viewMode];
+    restorePendingRef.current = !isAlbumView && trackId !== null;
+    if (trackId) scrollToTrackWhenReady(trackId);
+  }, [isAlbumView, viewMode, tracks.length, scrollToTrackWhenReady]);
 
   // useMemo: stable identity for tanstack's internal row-model memoization
   // and avoids re-allocating column defs each render. The Artist column's
@@ -544,22 +614,10 @@ export default function Library() {
 
   // useMemo: O(n) filter + map over potentially thousands of tracks.
   const data = useMemo<TableData[]>(() => {
-    let filteredTracks = tracks;
-
-    if (artistFilter) {
-      filteredTracks = filteredTracks.filter((track) => {
-        const artist = track.albumArtist || track.artist || 'Unknown Artist';
-        return artist === artistFilter;
-      });
-    }
-
-    if (albumFilter) {
-      filteredTracks = filteredTracks.filter(
-        (track) => (track.album || 'Unknown Album') === albumFilter,
-      );
-    }
-
-    return filteredTracks.map((track) => {
+    return filterTracks(tracks, {
+      artist: artistFilter,
+      album: albumFilter,
+    }).map((track) => {
       return {
         id: track.id || '',
         title: track.title || 'Unknown Title',
@@ -572,6 +630,7 @@ export default function Library() {
         lastPlayed: track.lastPlayed || undefined,
         albumArtist: track.albumArtist || 'Unknown Album Artist',
         trackNumber: track.trackNumber || null,
+        discNumber: track.discNumber || null,
       };
     });
   }, [tracks, artistFilter, albumFilter]);
@@ -599,77 +658,55 @@ export default function Library() {
     };
   }, [sorting, globalFilter, data.length]);
 
-  const handleRowClick = (
-    row: Row<TableData>,
-    index: number,
-    e: React.MouseEvent,
-  ) => {
-    const trackId = row.original.id;
+  /** Every song in the current view, in the order shown. */
+  const getVisibleTrackIds = (): string[] =>
+    isAlbumView
+      ? albums.flatMap((album) => album.tracks.map((track) => track.id))
+      : (tableRef.current?.getRowModel().rows ?? []).map(
+          (row) => row.original.id,
+        );
 
-    setSelectedTracks((prev) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
-        const newSelectedTracks = { ...prev };
-        if (newSelectedTracks[trackId]) {
-          delete newSelectedTracks[trackId];
-        } else {
-          newSelectedTracks[trackId] = true;
-        }
-        setLastClickedIndex(index);
-        return newSelectedTracks;
+  const handleTrackClick = (trackId: string, e: React.MouseEvent) => {
+    const isToggle = (e.metaKey || e.ctrlKey) && !e.shiftKey;
+    const isRange = e.shiftKey && !e.metaKey && !e.ctrlKey;
+
+    if (isRange && lastClickedId !== null) {
+      const visibleIds = getVisibleTrackIds();
+      const from = visibleIds.indexOf(lastClickedId);
+      const to = visibleIds.indexOf(trackId);
+      if (from !== -1) {
+        const range = visibleIds.slice(
+          Math.min(from, to),
+          Math.max(from, to) + 1,
+        );
+        updateSelection({
+          selectedTracks: Object.fromEntries(range.map((id) => [id, true])),
+        });
+        return;
       }
-
-      if (e.shiftKey && !e.metaKey && !e.ctrlKey) {
-        if (lastClickedIndex === null) {
-          setLastClickedIndex(index);
-          return { [trackId]: true };
-        }
-
-        const start = Math.min(lastClickedIndex, index);
-        const end = Math.max(lastClickedIndex, index);
-
-        const rangeSelection: Record<string, boolean> = {};
-
-        if (tableRef.current) {
-          const visibleRows = tableRef.current.getRowModel().rows;
-          for (let i = start; i <= end; i += 1) {
-            const rowData = visibleRows[i]?.original;
-            if (rowData) {
-              rangeSelection[rowData.id] = true;
-            }
-          }
-        }
-
-        return rangeSelection;
-      }
-
-      setLastClickedIndex(index);
-      return { [trackId]: true };
-    });
-  };
-
-  const handleRowDoubleClick = (row: Row<TableData>, _index: number) => {
-    handlePlayTrack(row.original.id);
-    setSelectedTracks({ [row.original.id]: true });
-  };
-
-  const handleRowContextMenu = (
-    row: Row<TableData>,
-    _index: number,
-    e: React.MouseEvent,
-  ) => {
-    const trackId = row.original.id;
-
-    if (selectedTracks[trackId]) {
-      handleContextMenu(e, trackId);
-    } else {
-      setSelectedTracks({ [trackId]: true });
-      handleContextMenu(e, trackId);
     }
+
+    const next = isToggle ? { ...selectedTracks } : {};
+    if (next[trackId]) delete next[trackId];
+    else next[trackId] = true;
+    updateSelection({ lastClickedId: trackId, selectedTracks: next });
   };
 
-  const handleGetRowClassName = (row: Row<TableData>, index: number) => {
+  const handleTrackDoubleClick = (trackId: string) => {
+    handlePlayTrack(trackId);
+    updateSelection({ selectedTracks: { [trackId]: true } });
+  };
+
+  const handleTrackContextMenu = (trackId: string, e: React.MouseEvent) => {
+    if (!selectedTracks[trackId]) {
+      updateSelection({ selectedTracks: { [trackId]: true } });
+    }
+    handleContextMenu(e, trackId);
+  };
+
+  const getTrackClassName = (trackId: string, index: number) => {
     return getRowClassName(
-      row.original.id,
+      trackId,
       currentTrack?.id || undefined,
       Object.keys(selectedTracks),
       playbackSource || '',
@@ -731,7 +768,7 @@ export default function Library() {
             }}
             variant="h2"
           >
-            Library
+            {isAlbumView ? 'Albums' : 'Songs'}
           </Typography>
         )}
         {hasTracks && (
@@ -908,6 +945,7 @@ export default function Library() {
       globalFilter,
       browserOpen,
       setBrowserOpen,
+      isAlbumView,
     ],
   );
 
@@ -988,6 +1026,7 @@ export default function Library() {
         sx={{
           flexGrow: 1,
           height: '100%',
+          minHeight: 0,
           width: '100%',
           padding: 0,
           margin: 0,
@@ -996,32 +1035,56 @@ export default function Library() {
           backgroundColor: (theme) => theme.palette.background.default,
         }}
       >
-        <VirtualTable
-          browserPanel={browserPanel}
-          columnOrder={columnOrder || undefined}
-          columns={columns}
-          columnVisibility={
-            (columnVisibility as unknown as Record<string, boolean>) || {}
-          }
-          data={data}
-          emptyState={emptyStateContent}
-          getRowClassName={handleGetRowClassName}
-          globalFilter={globalFilter}
-          initialColumnSizing={columnWidths || {}}
-          onColumnOrderChange={handleColumnOrderChange}
-          onColumnSizingPersist={handleColumnSizingPersist}
-          onColumnVisibilityChange={handleColumnVisibilityToggle}
-          onRowClick={handleRowClick}
-          onRowContextMenu={handleRowContextMenu}
-          onRowDoubleClick={handleRowDoubleClick}
-          onRowDragStart={handleRowDragStart}
-          onSortingChange={handleSortingChange}
-          selectedTrackIds={Object.keys(selectedTracks)}
-          sorting={sorting}
-          tableRef={tableRef}
-          toolbar={toolbarContent}
-          virtualizerRef={rowVirtualizerRef}
-        />
+        {isAlbumView ? (
+          <AlbumView
+            ref={albumViewRef}
+            albums={albums}
+            browserPanel={browserPanel}
+            emptyState={emptyStateContent}
+            getTrackClassName={getTrackClassName}
+            libraryTracks={tracks}
+            onPlay={handleTrackDoubleClick}
+            onTrackClick={handleTrackClick}
+            onTrackContextMenu={handleTrackContextMenu}
+            onTrackDragStart={(trackId) =>
+              handleRowDragStart(trackId, Object.keys(selectedTracks))
+            }
+            toolbar={toolbarContent}
+          />
+        ) : (
+          <VirtualTable
+            browserPanel={browserPanel}
+            columnOrder={columnOrder || undefined}
+            columns={columns}
+            columnVisibility={
+              (columnVisibility as unknown as Record<string, boolean>) || {}
+            }
+            data={data}
+            emptyState={emptyStateContent}
+            getRowClassName={(row, index) =>
+              getTrackClassName(row.original.id, index)
+            }
+            globalFilter={globalFilter}
+            initialColumnSizing={columnWidths || {}}
+            onColumnOrderChange={handleColumnOrderChange}
+            onColumnSizingPersist={handleColumnSizingPersist}
+            onColumnVisibilityChange={handleColumnVisibilityToggle}
+            onRowClick={(row, _index, e) =>
+              handleTrackClick(row.original.id, e)
+            }
+            onRowContextMenu={(row, _index, e) =>
+              handleTrackContextMenu(row.original.id, e)
+            }
+            onRowDoubleClick={(row) => handleTrackDoubleClick(row.original.id)}
+            onRowDragStart={handleRowDragStart}
+            onSortingChange={handleSortingChange}
+            selectedTrackIds={Object.keys(selectedTracks)}
+            sorting={sorting}
+            tableRef={tableRef}
+            toolbar={toolbarContent}
+            virtualizerRef={rowVirtualizerRef}
+          />
+        )}
       </Box>
 
       {/* Playlist selection dialog */}

@@ -1,5 +1,5 @@
 import { Gapless5 } from '@regosen/gapless-5';
-import { Track, Playlist } from '../../types/dbTypes';
+import { Playlist, Settings, Track } from '../../types/dbTypes';
 
 // Define the notification type
 export interface Notification {
@@ -33,16 +33,13 @@ export interface LibraryStore {
   // ── UI / view state ─────────────────────────────────────────────
   selectedPlaylistId: string | null;
   selectedTrackId: string | null;
-  lastViewedTrackId: string | null;
+  // Where Songs and Albums were each scrolled to: the song in the middle of
+  // the screen, or null at the top. Separate, so neither moves the other.
+  lastViewedTrackIds: Record<Settings['libraryViewMode'], string | null>;
 
   libraryViewState: {
     sorting: any;
     filtering: string;
-  };
-  playlistViewState: {
-    sorting: any;
-    filtering: string;
-    playlistId: string | null;
   };
 
   // Per-view browser filters (keyed by 'library' or playlist ID)
@@ -61,12 +58,10 @@ export interface LibraryStore {
   selectTrack: (trackId: string | null) => void;
 
   updateLibraryViewState: (sorting: any, filtering: string) => void;
-  updatePlaylistViewState: (
-    sorting: any,
-    filtering: string,
-    playlistId: string | null,
+  setLastViewedTrackId: (
+    view: Settings['libraryViewMode'],
+    trackId: string | null,
   ) => void;
-  setLastViewedTrackId: (trackId: string | null) => void;
 
   setBrowserFilter: (viewId: string, filter: BrowserFilter) => void;
   clearBrowserFilter: (viewId: string) => void;
@@ -238,4 +233,5 @@ export interface SettingsAndPlaybackStore {
   // After a rescan or import refreshed the library: stop if the current
   // song is gone, and re-preload next-up if it changed.
   reconcileWithLibrary: () => void;
+  refreshCurrentTrack: (editedIds: string[]) => void;
 }

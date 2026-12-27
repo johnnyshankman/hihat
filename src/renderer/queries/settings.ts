@@ -20,6 +20,7 @@ export const DEFAULT_COLUMNS: Settings['columns'] = {
   playCount: true,
   dateAdded: true,
   lastPlayed: false,
+  discNumber: true,
 };
 
 /**
@@ -78,5 +79,29 @@ export function useUpdateSettings() {
     // just wrote, and there are no side effects that would change other
     // settings fields. Skipping the refetch avoids unnecessary IPC churn
     // for high-frequency setters (volume, lastPlayedSongId).
+  });
+}
+
+/**
+ * Switch the library between Songs and Albums. Writes the cache before
+ * returning (a mutation's optimistic update lands a few ticks later), so
+ * a Library mounted by the same click opens straight into the right view.
+ */
+export function setLibraryViewMode(
+  libraryViewMode: Settings['libraryViewMode'],
+): void {
+  const previous = getSettingsSnapshot()?.libraryViewMode;
+  if (!previous || previous === libraryViewMode) return;
+  const write = (mode: Settings['libraryViewMode']) =>
+    queryClient.setQueryData<Settings>(queryKeys.settings, (old) =>
+      old ? { ...old, libraryViewMode: mode } : old,
+    );
+  write(libraryViewMode);
+  window.electron.settings.update({ libraryViewMode }).catch((err: unknown) => {
+    write(previous);
+    console.error('Failed to save library view:', err);
+    useUIStore
+      .getState()
+      .showNotification('Failed to update settings', 'error');
   });
 }

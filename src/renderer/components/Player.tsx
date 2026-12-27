@@ -26,7 +26,8 @@ import {
   useUIStore,
   useLibraryStore,
 } from '../stores';
-import { useSettings } from '../queries';
+import { usePlaylists, useSettings } from '../queries';
+import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
 import PositionDisplay from './PositionDisplay';
 import AudioOutputPopover from './AudioOutputPopover';
 import {
@@ -154,6 +155,22 @@ export default function Player() {
   const playbackSource = useSettingsAndPlaybackStore(
     (state) => state.playbackSource,
   );
+  const playbackSourcePlaylistId = useSettingsAndPlaybackStore(
+    (state) => state.playbackSourcePlaylistId,
+  );
+  const { data: playlists } = usePlaylists();
+  // The playlist the song is playing from. None if it's playing from the
+  // library, or if the playlist or the song's place in it is gone since; the
+  // library still has the song then.
+  const sourcePlaylist =
+    playbackSource === 'playlist'
+      ? playlists?.find(
+          (p) =>
+            p.id === playbackSourcePlaylistId &&
+            currentTrack !== null &&
+            p.trackIds.includes(currentTrack.id),
+        )
+      : undefined;
   const repeatMode = useSettingsAndPlaybackStore((state) => state.repeatMode);
   const shuffleMode = useSettingsAndPlaybackStore((state) => state.shuffleMode);
   const canGoNext = useSettingsAndPlaybackStore((state) => state.canGoNext);
@@ -212,10 +229,12 @@ export default function Player() {
   // Get the setCurrentView function from the UI store
   const setCurrentView = useUIStore((state) => state.setCurrentView);
 
-  // Get the clearAllBrowserFilters function from the library store
-  const clearAllBrowserFilters = useLibraryStore(
-    (state) => state.clearAllBrowserFilters,
+  const clearBrowserFilter = useLibraryStore(
+    (state) => state.clearBrowserFilter,
   );
+  const getBrowserFilter = useLibraryStore((state) => state.getBrowserFilter);
+  const selectPlaylist = useLibraryStore((state) => state.selectPlaylist);
+  const setSearchFilter = useLibraryStore((state) => state.setSearchFilter);
 
   const theme = useTheme();
 
@@ -459,35 +478,39 @@ export default function Player() {
     return shuffleMode ? 'Shuffle: On' : 'Shuffle: Off';
   };
 
-  // Handle click on track title to scroll to it in the appropriate view
+  // Show the playing song in the list it's playing from, whichever view or
+  // playlist is on screen now.
   const handleTrackTitleClick = () => {
-    if (!currentTrack || !playbackSource) return;
+    if (!currentTrack) return;
+    const trackId = currentTrack.id;
+    const viewId = sourcePlaylist?.id ?? 'library';
 
-    // First, navigate to the appropriate view if needed
-    if (playbackSource === 'library') {
-      setCurrentView('library');
-
-      // Clear any active browser filter to ensure the track is visible
-      clearAllBrowserFilters();
-
-      // Small delay to allow React to start mounting the Library component
-      // The scrollToTrackWhenReady function will poll until the table is fully ready
-      setTimeout(() => {
-        if (window.hihatScrollToLibraryTrack) {
-          window.hihatScrollToLibraryTrack(currentTrack.id);
-        }
-      }, 50);
-    } else if (playbackSource === 'playlist') {
-      setCurrentView('playlists');
-
-      // Small delay to allow React to start mounting the Playlists component
-      // The scrollToTrackWhenReady function will poll until the table is fully ready
-      setTimeout(() => {
-        if (window.hihatScrollToPlaylistTrack) {
-          window.hihatScrollToPlaylistTrack(currentTrack.id);
-        }
-      }, 50);
+    // A search or browser filter left on that list may be hiding the song.
+    const { artist, album } = getBrowserFilter(viewId);
+    const visibleIds = getFilteredAndSortedTrackIds(
+      sourcePlaylist ? 'playlist' : 'library',
+      artist,
+      album,
+      sourcePlaylist?.id,
+    );
+    if (!visibleIds.includes(trackId)) {
+      clearBrowserFilter(viewId);
+      setSearchFilter(viewId, '');
     }
+
+    if (sourcePlaylist) {
+      selectPlaylist(sourcePlaylist.id);
+      setCurrentView('playlists');
+    } else {
+      setCurrentView('library');
+    }
+
+    // Small delay to let React mount the view, which registers the function.
+    // That function then waits for the list itself to be ready.
+    setTimeout(() => {
+      if (sourcePlaylist) window.hihatScrollToPlaylistTrack?.(trackId);
+      else window.hihatScrollToLibraryTrack?.(trackId);
+    }, 50);
   };
 
   // Check if title text overflows its container
@@ -683,7 +706,7 @@ export default function Player() {
                   placement="top"
                   title={
                     playbackSource
-                      ? `Scroll to song in ${playbackSource === 'library' ? 'library' : 'playlist'}`
+                      ? `Scroll to song in ${sourcePlaylist ? 'playlist' : 'library'}`
                       : ''
                   }
                 >

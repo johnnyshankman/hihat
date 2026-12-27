@@ -133,6 +133,13 @@ function ThemedAppContent() {
     );
   }, [settings?.librarySorting]);
 
+  // Songs and Albums play in different orders, so switching between them
+  // can change what's next. Re-queue it, as after a rescan.
+  const libraryViewMode = settings?.libraryViewMode;
+  useEffect(() => {
+    reconcilePlaybackWithLibrary();
+  }, [libraryViewMode]);
+
   // Seed the per-playlist sort-pref session cache from playlists data
   // when it first loads. The cache is in libraryStore so rapid sort
   // changes don't loop subscribers; the seed is here so the cache is
