@@ -41,6 +41,7 @@ import {
   getInterruptedTask,
   getTracksSnapshot,
   runExclusive,
+  runFileEdit,
 } from '../library/libraryTask';
 import {
   readCoverImage,
@@ -229,28 +230,16 @@ export const trackHandlers = {
   }) as IPCHandler<'tracks:updateMetadata'>,
 
   'tracks:updateAlbumMetadata': (async ({ trackIds, metadata }) => {
-    const updated = getTracksByIds(trackIds).map((track) => ({
-      ...track,
-      ...metadata,
-    }));
-    db.updateTracks(updated);
-    return writeToFiles(updated, (track) =>
-      writeMetadataToFile(track.filePath, {
-        title: track.title,
-        artist: track.artist,
-        album: track.album,
-        albumArtist: track.albumArtist,
-        genre: track.genre,
-        trackNumber: track.trackNumber,
-        totalTracks: track.totalTracks,
-        discNumber: track.discNumber,
-        totalDiscs: track.totalDiscs,
-        year: track.year,
-        bpm: track.bpm,
-        composer: track.composer,
-        comment: track.comment,
-      }),
-    );
+    return runFileEdit(async () => {
+      const updated = getTracksByIds(trackIds).map((track) => ({
+        ...track,
+        ...metadata,
+      }));
+      db.updateTracks(updated);
+      return writeToFiles(updated, (track) =>
+        writeMetadataToFile(track.filePath, track),
+      );
+    });
   }) as IPCHandler<'tracks:updateAlbumMetadata'>,
 };
 
@@ -789,8 +778,10 @@ export const albumArtHandlers = {
       if (canceled || !filePaths[0]) return { canceled: true };
       picture = readCoverImage(filePaths[0]);
     }
-    return writeToFiles(getTracksByIds(trackIds), (track) =>
-      writeAlbumArtToFile(track.filePath, picture),
+    return runFileEdit(() =>
+      writeToFiles(getTracksByIds(trackIds), (track) =>
+        writeAlbumArtToFile(track.filePath, picture),
+      ),
     );
   }) as IPCHandler<'albumArt:setForTracks'>,
 };

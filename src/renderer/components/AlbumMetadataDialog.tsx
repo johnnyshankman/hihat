@@ -56,7 +56,10 @@ function AlbumMetadataForm({ album, onClose }: AlbumMetadataFormProps) {
     Object.keys(edits).length > 0 && !FIELDS.some(({ key }) => isInvalid(key));
 
   const handleSave = async () => {
-    const { year, ...text } = edits;
+    // A stray space would list the album twice in the browser panel.
+    const { year, ...text }: typeof edits = Object.fromEntries(
+      Object.entries(edits).map(([key, value]) => [key, value.trim()]),
+    );
     const metadata: AlbumMetadataChanges = {
       ...text,
       ...(year !== undefined && { year: parseNum(year) }),

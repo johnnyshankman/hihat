@@ -43,9 +43,11 @@ import {
 import { trustWindow } from './ipc/validateSender';
 import {
   getActiveTask,
+  isFileEditRunning,
   loadInterruptedTask,
   setMainWindow as setLibraryTaskMainWindow,
   stopActiveTask,
+  waitForFileEdit,
 } from './library/libraryTask';
 import type { LibraryTaskKind } from '../types/ipc';
 import {
@@ -262,8 +264,12 @@ const QUIT_PROMPTS: Record<
 let quitConfirmed = false;
 let quitPromptOpen = false;
 
-/** Stop the running task at its next checkpoint, then quit for real. */
+/**
+ * Let a file edit finish, stop the running task at its next checkpoint,
+ * then quit for real.
+ */
 const stopTaskAndQuit = async () => {
+  await waitForFileEdit();
   quitConfirmed = true;
   await stopActiveTask(TASK_STOP_TIMEOUT_MS);
   app.quit();
@@ -626,8 +632,16 @@ app
   .catch(console.log);
 
 app.on('before-quit', (event) => {
+  if (quitConfirmed) return;
+  // Takes seconds, so finish it rather than ask. Quitting partway would
+  // leave an album with some files changed and some not.
+  if (isFileEditRunning()) {
+    event.preventDefault();
+    stopTaskAndQuit();
+    return;
+  }
   const task = getActiveTask();
-  if (!task || quitConfirmed) return;
+  if (!task) return;
   event.preventDefault();
   if (!quitPromptOpen) confirmQuitDuringTask(task.kind);
 });

@@ -29,6 +29,9 @@ import {
   useSettingsAndPlaybackStore,
   useUIStore,
 } from '../stores';
+import useLibraryTaskStore, {
+  selectTaskRunning,
+} from '../stores/libraryTaskStore';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
 import useTableThemeVars from '../styles/useTableThemeVars';
 import { groupTracksByAlbum, type AlbumGroup } from '../utils/albumGrouping';
@@ -197,6 +200,7 @@ export default function AlbumView({
   useTableThemeVars();
   const containerRef = useRef<HTMLDivElement>(null);
   const setAlbumArt = useSetAlbumArt();
+  const taskRunning = useLibraryTaskStore(selectTaskRunning);
 
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
   // The album being acted on. Outlives the menu and dialogs that act on it
@@ -459,6 +463,7 @@ export default function AlbumView({
         open={menu !== null}
       >
         <MenuItem
+          disabled={taskRunning}
           onClick={() => {
             setMenu(null);
             setDialog('edit');
@@ -470,6 +475,7 @@ export default function AlbumView({
           <ListItemText>Edit Album</ListItemText>
         </MenuItem>
         <MenuItem
+          disabled={taskRunning}
           onClick={() => {
             setMenu(null);
             changeArtwork('choose');
@@ -481,6 +487,7 @@ export default function AlbumView({
           <ListItemText>Change Artwork</ListItemText>
         </MenuItem>
         <MenuItem
+          disabled={taskRunning}
           onClick={() => {
             setMenu(null);
             setDialog('removeArt');

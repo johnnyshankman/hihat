@@ -2144,18 +2144,39 @@ export function endBatchMode(): void {
   persistNow();
 }
 
+/** Apply several changes in memory, or none of them if one fails. */
+function inTransaction(fn: () => void): void {
+  db.exec('BEGIN');
+  try {
+    fn();
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 /**
- * Update several tracks with a single write to disk. Leaves batch mode as
- * it found it, so it is safe to call while a scan is running.
+ * Update several tracks with a single write to disk: all of them, or none
+ * if any part fails. Not for use while a scan or import is batching writes.
  */
 export function updateTracks(tracks: Track[]): void {
-  const wasBatching = batchMode;
-  batchMode = true;
+  const previous = tracks
+    .map(({ id }) => getTrackById(id))
+    .filter((track): track is Track => track !== null);
+
+  beginBatchMode();
   try {
-    tracks.forEach(updateTrack);
+    inTransaction(() => tracks.forEach(updateTrack));
+    try {
+      writeDatabase();
+    } catch (error) {
+      inTransaction(() => previous.forEach(updateTrack));
+      throw error;
+    }
   } finally {
-    batchMode = wasBatching;
-    if (!wasBatching) persistNow();
+    // Not endBatchMode: that writes again and hides a failure.
+    batchMode = false;
   }
 }
 
@@ -2167,17 +2188,12 @@ interface LibraryContents {
 
 /** Swap the in-memory library in one transaction. */
 function swapLibrary({ tracks, playlists, settings }: LibraryContents): void {
-  db.exec('BEGIN');
-  try {
+  inTransaction(() => {
     db.exec('DELETE FROM tracks');
     tracks.forEach(insertTrackRow);
     playlists.forEach(updatePlaylist);
     updateSettings(settings);
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
+  });
 }
 
 /**
