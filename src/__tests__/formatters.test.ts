@@ -6,6 +6,7 @@ import {
   calculateTotalHours,
   formatDuration,
   formatEta,
+  formatRuntime,
 } from '../renderer/utils/formatters';
 
 describe('formatDuration', () => {
@@ -42,6 +43,21 @@ describe('formatDuration', () => {
   test('handles long durations beyond an hour', () => {
     // No hours formatting — just rolls into many minutes
     expect(formatDuration(3661)).toBe('61:01');
+  });
+});
+
+describe('formatRuntime', () => {
+  test.each([
+    [[65 * 60], '1h5m'],
+    [[100, 80], '3m'],
+    [[60 * 60], '1h'],
+    [[59 * 60 + 40], '1h'],
+    [[10], '1m'],
+    [[], ''],
+  ])('formats %j seconds as "%s"', (durations, expected) => {
+    expect(formatRuntime(durations.map((duration) => ({ duration })))).toBe(
+      expected,
+    );
   });
 });
 

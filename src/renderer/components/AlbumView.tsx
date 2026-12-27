@@ -42,7 +42,7 @@ import {
   type AlbumLayout,
   type AlbumSegment,
 } from '../utils/albumLayout';
-import { formatDuration } from '../utils/formatters';
+import { formatDuration, formatRuntime } from '../utils/formatters';
 import startTrackDrag from '../utils/trackDrag';
 import AlbumMetadataDialog from './AlbumMetadataDialog';
 import ConfirmationDialog from './ConfirmationDialog';
@@ -120,13 +120,12 @@ interface AlbumHeaderProps {
 
 function AlbumHeader({ album, layout, onOpenMenu, onPlay }: AlbumHeaderProps) {
   const { tracks } = album;
-  const totalDuration = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
   const genre = tracks[0].genre === 'Unknown Genre' ? null : tracks[0].genre;
   const details = [
     genre,
     tracks[0].year,
     `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`,
-    formatDuration(totalDuration),
+    formatRuntime(tracks),
   ].filter(Boolean);
   return (
     <div
@@ -417,7 +416,10 @@ export default function AlbumView({
                           <span className="album-track-number">
                             {track.trackNumber}
                           </span>
-                          <span className="album-track-title">
+                          <span
+                            className="album-track-title"
+                            title={track.title}
+                          >
                             {track.title || 'Unknown Title'}
                           </span>
                           {/*
