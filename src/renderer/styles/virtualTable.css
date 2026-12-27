@@ -142,7 +142,7 @@
   cursor: pointer;
   user-select: none;
   /* Lingers as the pointer leaves; :hover below times it arriving. */
-  transition: background-color var(--motion-fast) ease-out;
+  transition: box-shadow var(--motion-fast) ease-out;
 }
 
 .vt-row-even {
@@ -153,19 +153,18 @@
   background-color: var(--vt-bg-default);
 }
 
-/* The song a click would select. Selected rows are already highlighted. */
-.vt-row:hover {
-  background-color: var(--vt-bg-hover);
-  transition: background-color var(--motion-instant) linear;
+/*
+ * The song a click would select. Selected rows are already highlighted.
+ * A shadow big enough to fill the row, so the tint lies over the row's own
+ * background: on its own it's nearly the same color as the light stripe.
+ */
+.vt-row:not(.vt-row-selected, .vt-row-playing-selected):hover {
+  box-shadow: inset 0 0 0 22px var(--vt-bg-hover);
+  transition: box-shadow var(--motion-instant) linear;
 }
 
 .vt-row-selected {
   background-color: var(--vt-bg-selected) !important;
-}
-
-/* Selecting is immediate, with the pointer or the keyboard. */
-.vt-row.vt-row-selected {
-  transition: none;
 }
 
 /* Currently playing track — animated diagonal stripes */
@@ -173,11 +172,6 @@
   background-color: transparent !important;
   background-image: var(--vt-stripe-playing);
   animation: vt-moveStripes 52s linear infinite;
-}
-
-/* Tints the stripes instead of replacing them. */
-.vt-row-playing:hover {
-  background-color: var(--vt-bg-hover) !important;
 }
 
 /* Playing AND selected — darker animated stripes */

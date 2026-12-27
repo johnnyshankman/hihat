@@ -78,7 +78,7 @@ const navItemSx = {
     '& .MuiListItemText-primary': { fontWeight: 600 },
     '&:hover': { backgroundColor: overlay(0.1) },
   },
-  '&:hover': { backgroundColor: overlay(0.04) },
+  '&:hover': { backgroundColor: 'rowHover' },
 } as const;
 
 export default function Sidebar() {
