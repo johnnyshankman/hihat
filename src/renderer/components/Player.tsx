@@ -3,20 +3,12 @@ import {
   Box,
   Typography,
   IconButton,
-  Slider,
   Paper,
   Stack,
   Tooltip,
   useTheme,
 } from '@mui/material';
-import {
-  PlayArrow,
-  Pause,
-  Speaker,
-  VolumeUp,
-  VolumeDown,
-  VolumeOff,
-} from '@mui/icons-material';
+import { PlayArrow, Pause, Speaker } from '@mui/icons-material';
 import Marquee from 'react-fast-marquee';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import MusicNoteIcon from '@mui/icons-material/MusicNote';
@@ -26,15 +18,15 @@ import {
   useUIStore,
   useLibraryStore,
 } from '../stores';
-import { usePlaylists, useSettings } from '../queries';
+import { getSettingsSnapshot, usePlaylists, useSettings } from '../queries';
 import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
 import PositionDisplay from './PositionDisplay';
 import AudioOutputPopover from './AudioOutputPopover';
+import VolumeControl from './VolumeControl';
 import {
   mutedIconButtonSx,
   toggleIconButtonSx,
 } from '../styles/iconButtonStyles';
-import { playerSliderSx } from '../styles/sliderStyles';
 import { fadeIn, hoverTransition } from '../styles/motion';
 import silenceAudio from '../assets/silence.mp3';
 
@@ -147,10 +139,7 @@ export default function Player() {
   const paused = useSettingsAndPlaybackStore((state) => state.paused);
   const position = useSettingsAndPlaybackStore((state) => state.position);
   const duration = useSettingsAndPlaybackStore((state) => state.duration);
-  // Volume is server state via TanStack Query. setVolume on the
-  // playback store still owns the write-side (it applies to the
-  // Gapless-5 engine synchronously, then mirrors into the TQ cache
-  // and persists via IPC).
+  // Only to keep the mini player in sync; VolumeControl owns the slider.
   const volume = useSettings().data?.volume ?? 1.0;
   const playbackSource = useSettingsAndPlaybackStore(
     (state) => state.playbackSource,
@@ -186,7 +175,6 @@ export default function Player() {
   const seekToPosition = useSettingsAndPlaybackStore(
     (state) => state.seekToPosition,
   );
-  const setVolume = useSettingsAndPlaybackStore((state) => state.setVolume);
   const toggleRepeatMode = useSettingsAndPlaybackStore(
     (state) => state.toggleRepeatMode,
   );
@@ -279,22 +267,6 @@ export default function Player() {
 
   // Position-related formatting moved to PositionDisplay component to isolate updates
 
-  // Remember the last non-zero volume so clicking the volume icon can
-  // toggle between muted and the user's previous level.
-  // Code smell: there should be a point where we declarative change volume and can store this value instead of reacting to prop change?
-  const prevVolumeRef = useRef(volume > 0 ? volume : 1);
-  useEffect(() => {
-    if (volume > 0) prevVolumeRef.current = volume;
-  }, [volume]);
-
-  const handleMuteToggle = () => {
-    if (volume > 0) {
-      setVolume(0);
-    } else {
-      setVolume(prevVolumeRef.current || 1);
-    }
-  };
-
   // Open MiniPlayer in a new window
   const openMiniPlayer = () => {
     // Send a message to the main process to open a mini player window
@@ -303,23 +275,30 @@ export default function Player() {
 
   // Listen for commands from miniPlayer (player.*) and from menu / keyboard
   // shortcuts (playback.*). Both routes invoke the same store actions.
+  // Volume and paused are read when a command arrives, so changing them
+  // doesn't tear down and re-add every listener.
   useEffect(() => {
+    const { previewVolume, setVolume } = useSettingsAndPlaybackStore.getState();
+    const stepVolume = (step: number) => {
+      const current = getSettingsSnapshot()?.volume ?? 1.0;
+      setVolume(Math.min(Math.max(current + step, 0), 1));
+    };
     const unsubs: Array<() => void> = [
-      window.electron.player.onPlayPause(() => setPaused(!paused)),
+      window.electron.player.onPlayPause(() =>
+        setPaused(!useSettingsAndPlaybackStore.getState().paused),
+      ),
       window.electron.player.onNextTrack(() => skipToNextTrack()),
       window.electron.player.onPreviousTrack(() => skipToPreviousTrack()),
       window.electron.player.onSeek((seekPos) => seekToPosition(seekPos)),
-      window.electron.player.onSetVolume((newVolume) => setVolume(newVolume)),
+      window.electron.player.onSetVolume(({ volume: newVolume, final }) =>
+        final ? setVolume(newVolume) : previewVolume(newVolume),
+      ),
       window.electron.player.onToggleRepeat(() => toggleRepeatMode()),
       window.electron.player.onToggleShuffle(() => toggleShuffleMode()),
       window.electron.playback.onNext(() => skipToNextTrack()),
       window.electron.playback.onPrevious(() => skipToPreviousTrack()),
-      window.electron.playback.onVolumeUp(() =>
-        setVolume(Math.min(volume + 0.1, 1.0)),
-      ),
-      window.electron.playback.onVolumeDown(() =>
-        setVolume(Math.max(volume - 0.1, 0)),
-      ),
+      window.electron.playback.onVolumeUp(() => stepVolume(0.1)),
+      window.electron.playback.onVolumeDown(() => stepVolume(-0.1)),
       window.electron.playback.onToggleRepeat(() => toggleRepeatMode()),
       window.electron.playback.onToggleShuffle(() => toggleShuffleMode()),
     ];
@@ -329,12 +308,9 @@ export default function Player() {
     skipToNextTrack,
     skipToPreviousTrack,
     seekToPosition,
-    setVolume,
     toggleRepeatMode,
     toggleShuffleMode,
     setPaused,
-    paused,
-    volume,
   ]);
 
   // Setup MediaSession API
@@ -393,17 +369,6 @@ export default function Player() {
     setPaused,
     seekToPosition,
   ]);
-
-  // Render volume icon based on volume level
-  const renderVolumeIcon = () => {
-    if (volume === 0) {
-      return <VolumeOff sx={{ fontSize: 20 }} />;
-    }
-    if (volume < 0.5) {
-      return <VolumeDown sx={{ fontSize: 20 }} />;
-    }
-    return <VolumeUp sx={{ fontSize: 20 }} />;
-  };
 
   // Play/pause button icon size. Kept constant across widths so the
   // transport row reads identically at every screen size.
@@ -950,43 +915,7 @@ export default function Player() {
               <Speaker sx={{ fontSize: 20 }} />
             </IconButton>
           </Tooltip>
-          <Slider
-            aria-label="Volume"
-            data-testid="volume-slider"
-            max={1}
-            onChange={(_, value) => setVolume(value as number)}
-            size="small"
-            step={0.01}
-            sx={{
-              width: 120,
-              maxWidth: '100%',
-              minWidth: 40,
-              flexShrink: 1,
-              ...playerSliderSx,
-            }}
-            value={volume}
-          />
-          <Tooltip
-            arrow
-            placement="bottom"
-            title={volume === 0 ? 'Unmute' : 'Mute'}
-          >
-            <IconButton
-              aria-label={volume === 0 ? 'Unmute' : 'Mute'}
-              data-testid="volume-mute-toggle"
-              onClick={handleMuteToggle}
-              size="small"
-              sx={{
-                color: volume === 0 ? 'text.primary' : 'text.secondary',
-                '&:hover': {
-                  color: 'text.primary',
-                },
-                flexShrink: 0,
-              }}
-            >
-              {renderVolumeIcon()}
-            </IconButton>
-          </Tooltip>
+          <VolumeControl />
         </Box>
         <AudioOutputPopover
           anchorEl={outputAnchorEl}

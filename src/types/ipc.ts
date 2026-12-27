@@ -32,6 +32,13 @@ export interface PlayerPlaybackState {
   canGoNext: boolean;
 }
 
+/** A volume set from the mini player. */
+export interface VolumeChange {
+  volume: number;
+  /** False for the steps of a drag, which are heard but not saved. */
+  final: boolean;
+}
+
 /** A task and what it needs to run, or to be run again. */
 export type LibraryTaskRequest =
   | { kind: 'scan' }
@@ -321,7 +328,7 @@ export interface IPCRequests {
   'miniPlayer:nextTrack': void;
   'miniPlayer:previousTrack': void;
   'miniPlayer:seek': number;
-  'miniPlayer:setVolume': number;
+  'miniPlayer:setVolume': VolumeChange;
   'miniPlayer:toggleRepeat': void;
   'miniPlayer:toggleShuffle': void;
   'miniPlayer:trackChanged': Track | null;
@@ -336,7 +343,7 @@ export interface IPCRequests {
   'player:pausePlayback': void;
   'player:resumePlayback': void;
   'player:seek': number;
-  'player:setVolume': number;
+  'player:setVolume': VolumeChange;
   'player:toggleRepeat': void;
   'player:toggleShuffle': void;
 
@@ -618,7 +625,7 @@ export interface IPCEventPayloads {
   'player:nextTrack': void;
   'player:previousTrack': void;
   'player:seek': number;
-  'player:setVolume': number;
+  'player:setVolume': VolumeChange;
   'player:toggleRepeat': void;
   'player:toggleShuffle': void;
   'player:pausePlayback': void;

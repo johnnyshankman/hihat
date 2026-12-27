@@ -28,6 +28,7 @@ import {
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 
 import type { PlayerPlaybackState } from '../../types/ipc';
+import useVolumeSlider from '../hooks/useVolumeSlider';
 import { formatDuration } from '../utils/formatters';
 
 // Album art placeholder component
@@ -212,13 +213,16 @@ export default function MiniPlayer() {
     }
   };
 
-  const handleVolumeChange = (_: Event, value: number | number[]) => {
-    const newVolume = value as number;
-    // Update local state for immediate UI feedback
-    setVolume(newVolume);
-    // Send the volume command directly to the main window
-    window.electron.miniPlayer.setVolume(newVolume);
-  };
+  // The main window owns the audio and the saved volume.
+  const volumeSlider = useVolumeSlider(
+    volume,
+    (newVolume) =>
+      window.electron.miniPlayer.setVolume({ volume: newVolume, final: false }),
+    (newVolume) => {
+      setVolume(newVolume);
+      window.electron.miniPlayer.setVolume({ volume: newVolume, final: true });
+    },
+  );
 
   const toggleVolumeControls = (event: React.MouseEvent<HTMLElement>) => {
     setVolumeAnchorEl(volumeOpen ? null : event.currentTarget);
@@ -248,10 +252,10 @@ export default function MiniPlayer() {
 
   // Render volume icon based on volume level
   const renderVolumeIcon = () => {
-    if (volume === 0) {
+    if (volumeSlider.value === 0) {
       return <VolumeMute />;
     }
-    if (volume < 0.5) {
+    if (volumeSlider.value < 0.5) {
       return <VolumeDown />;
     }
     return <VolumeUp />;
@@ -636,7 +640,8 @@ export default function MiniPlayer() {
             >
               <Slider
                 max={1}
-                onChange={handleVolumeChange}
+                onChange={volumeSlider.onChange}
+                onChangeCommitted={volumeSlider.onChangeCommitted}
                 orientation="vertical"
                 size="small"
                 step={0.01}
@@ -644,7 +649,7 @@ export default function MiniPlayer() {
                   height: '100%',
                   color: (theme) => theme.palette.primary.main,
                 }}
-                value={volume}
+                value={volumeSlider.value}
               />
             </Box>
           </Popover>

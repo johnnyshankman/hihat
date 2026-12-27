@@ -14,6 +14,7 @@ import {
   LibraryTaskEnded,
   PlayerPlaybackState,
   ScanCompletePayload,
+  VolumeChange,
 } from '../types/ipc';
 import { MetadataToWrite, Track } from '../types/dbTypes';
 
@@ -606,9 +607,9 @@ const electronHandler = {
     },
 
     /** Subscribe to a "set volume" command. */
-    onSetVolume(callback: (volume: number) => void): () => void {
-      const subscription = (_event: IpcRendererEvent, volume: number) =>
-        callback(volume);
+    onSetVolume(callback: (change: VolumeChange) => void): () => void {
+      const subscription = (_event: IpcRendererEvent, change: VolumeChange) =>
+        callback(change);
       ipcRenderer.on('player:setVolume', subscription);
       return () => {
         ipcRenderer.removeListener('player:setVolume', subscription);
@@ -747,10 +748,10 @@ const electronHandler = {
 
     /**
      * Set the volume
-     * @param volume - Volume level (0-1)
+     * @param change - Volume level (0-1), and whether to save it
      */
-    setVolume(volume: number) {
-      return ipcRenderer.invoke('miniPlayer:setVolume', volume);
+    setVolume(change: VolumeChange) {
+      return ipcRenderer.invoke('miniPlayer:setVolume', change);
     },
 
     /**

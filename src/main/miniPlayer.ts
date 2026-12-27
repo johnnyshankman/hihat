@@ -437,8 +437,8 @@ export function setupMiniPlayerHandlers(): void {
   registerIpcHandler('miniPlayer:seek', async (position) => {
     sendIpcEvent(mainWindow, 'player:seek', position);
   });
-  registerIpcHandler('miniPlayer:setVolume', async (volume) => {
-    sendIpcEvent(mainWindow, 'player:setVolume', volume);
+  registerIpcHandler('miniPlayer:setVolume', async (change) => {
+    sendIpcEvent(mainWindow, 'player:setVolume', change);
   });
   registerIpcHandler('miniPlayer:toggleRepeat', async () => {
     sendIpcEvent(mainWindow, 'player:toggleRepeat');
