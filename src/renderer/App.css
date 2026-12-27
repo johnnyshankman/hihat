@@ -4,7 +4,7 @@
  * `styles/motion.ts` re-exports these for sx props and keyframes.
  */
 :root {
-  /* Pointer feedback on rows: quick enough to keep up with the cursor. */
+  /* Pointer feedback on large targets, such as settings rows. */
   --motion-instant: 50ms;
   --motion-fast: 150ms;
   --motion-base: 220ms;
