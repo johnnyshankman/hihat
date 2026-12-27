@@ -420,6 +420,17 @@ export default function AlbumView({
                           <span className="album-track-title">
                             {track.title || 'Unknown Title'}
                           </span>
+                          {/*
+                          TODO: drop this column and credit guests in the
+                          title instead, as Apple Music does. "Name" on an
+                          album by "Album Artist", with the artist tag "Album
+                          Artist, Other Artist, Another One", would show as
+                          "Name (Feat. Other Artist, Another One)".
+                          - Display only: never change the song's tags.
+                          - Leave the title alone if it already credits its
+                            guests ("feat.", "ft.", "with", ...), so they
+                            aren't listed twice.
+                        */}
                           {album.hasGuestArtists && (
                             <span className="album-track-artist">
                               {track.artist}
