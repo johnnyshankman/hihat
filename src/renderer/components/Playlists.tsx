@@ -3,6 +3,7 @@ import React, {
   useMemo,
   useRef,
   useCallback,
+  useDeferredValue,
   useEffect,
 } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
@@ -23,7 +24,7 @@ import {
   usePlaylists,
   useUpdatePlaylist,
   useSettings,
-  useUpdateSettings,
+  saveSettings,
   DEFAULT_COLUMNS,
 } from '../queries';
 import TrackContextMenu from './TrackContextMenu';
@@ -111,15 +112,17 @@ export default function Playlists() {
     return state.searchFilters[pid] ?? '';
   });
 
-  // Settings via TanStack Query. updateSettings.mutate is the unified
+  // Settings via TanStack Query. saveSettings is the unified
   // write surface; per-playlist sort prefs are separate and live on
   // the playlist row itself (useUpdatePlaylistSortPreference).
   const settings = useSettings().data;
-  const updateSettings = useUpdateSettings();
   const columnVisibility = settings?.columns ?? DEFAULT_COLUMNS;
   const columnWidths = settings?.columnWidths ?? null;
   const columnOrder = settings?.columnOrder ?? null;
-  const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  // Deferred, so the toggle in Settings moves before a large list re-sorts.
+  const sortArtistByAlbumArtist = useDeferredValue(
+    settings?.sortArtistByAlbumArtist ?? true,
+  );
   // Re-mint the sorting reference when the artist-comparator toggle flips
   // so @tanstack/react-table's `getSortedRowModel` memo (keyed on the
   // sorting state reference) invalidates and re-sorts without requiring a
@@ -623,17 +626,17 @@ export default function Playlists() {
   };
 
   const handleColumnVisibilityToggle = (columnId: string, visible: boolean) => {
-    updateSettings.mutate({
+    saveSettings({
       columns: { ...columnVisibility, [columnId]: visible },
     });
   };
 
   const handleColumnSizingPersist = (sizing: Record<string, number>) => {
-    updateSettings.mutate({ columnWidths: sizing });
+    saveSettings({ columnWidths: sizing });
   };
 
   const handleColumnOrderChange = (newOrder: string[]) => {
-    updateSettings.mutate({ columnOrder: newOrder });
+    saveSettings({ columnOrder: newOrder });
   };
 
   const handleRowDragStart = (

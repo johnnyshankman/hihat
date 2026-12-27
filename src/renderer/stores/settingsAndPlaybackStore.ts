@@ -9,6 +9,7 @@ import {
   getSettingsSnapshot,
   queryClient,
   queryKeys,
+  saveSettings,
 } from '../queries';
 import {
   clearMediaSession,
@@ -49,33 +50,6 @@ function persistLastPlayedSongId(id: string | null): void {
 
 /** Where unmuting goes back to. */
 let volumeBeforeMute = 1.0;
-
-const VOLUME_SAVE_DELAY_MS = 250;
-let volumeSaveTimer: number | undefined;
-
-function persistVolumeNow(): void {
-  if (volumeSaveTimer === undefined) return;
-  window.clearTimeout(volumeSaveTimer);
-  volumeSaveTimer = undefined;
-  const volume = getSettingsSnapshot()?.volume;
-  if (volume === undefined) return;
-  window.electron.settings.update({ volume }).catch((error: unknown) => {
-    console.error('Error updating volume in settings:', error);
-  });
-}
-
-/**
- * Save the volume once it settles. Every save rewrites the database file and
- * blocks the main process, which also delivers mouse input, so a held volume
- * key must not cause one per step.
- */
-function persistVolumeSoon(): void {
-  window.clearTimeout(volumeSaveTimer);
-  volumeSaveTimer = window.setTimeout(persistVolumeNow, VOLUME_SAVE_DELAY_MS);
-}
-
-// Don't lose a change made just before quitting or reloading.
-window.addEventListener('pagehide', persistVolumeNow);
 
 /**
  * Derive Gapless-5's singleMode from our repeatMode. The store's
@@ -378,10 +352,7 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
         const previous = getSettingsSnapshot()?.volume ?? 1.0;
         if (volume === 0 && previous > 0) volumeBeforeMute = previous;
         get().player?.setVolume(volume);
-        queryClient.setQueryData<Settings>(queryKeys.settings, (old) =>
-          old ? { ...old, volume } : old,
-        );
-        persistVolumeSoon();
+        saveSettings({ volume });
       },
 
       toggleMute: () => {

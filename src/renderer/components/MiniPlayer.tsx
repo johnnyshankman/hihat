@@ -28,7 +28,7 @@ import {
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 
 import type { PlayerPlaybackState } from '../../types/ipc';
-import useVolumeSlider from '../hooks/useVolumeSlider';
+import useSliderDraft from '../hooks/useSliderDraft';
 import { formatDuration } from '../utils/formatters';
 
 // Album art placeholder component
@@ -170,18 +170,26 @@ export default function MiniPlayer() {
     console.error('MiniPlayer error:', error);
   }
 
+  const seekSlider = useSliderDraft(seekPosition, {
+    onCommit: (newPosition) => {
+      if (!currentTrack) return;
+      setSeekPosition(newPosition);
+      window.electron.miniPlayer.seek(newPosition);
+    },
+  });
+
   // Memoize formatted duration values
   const formattedSeekPosition = useMemo(
-    () => formatDuration(seekPosition),
-    [seekPosition],
+    () => formatDuration(seekSlider.value),
+    [seekSlider.value],
   );
 
   // Calculate time left in the song with a negative sign
   const formattedTimeLeft = useMemo(() => {
-    const timeLeftMs = duration - seekPosition;
+    const timeLeftMs = duration - seekSlider.value;
     if (timeLeftMs <= 0 || !currentTrack) return '-0:00';
     return `-${formatDuration(timeLeftMs)}`;
-  }, [duration, seekPosition, currentTrack]);
+  }, [duration, seekSlider.value, currentTrack]);
 
   // Handlers - all now simply forward commands to the main window
   const handlePlayPause = () => {
@@ -206,23 +214,15 @@ export default function MiniPlayer() {
     }
   };
 
-  const handleSeekChange = (_: Event, value: number | number[]) => {
-    if (currentTrack) {
-      setSeekPosition(value as number);
-      window.electron.miniPlayer.seek(value as number);
-    }
-  };
-
   // The main window owns the audio and the saved volume.
-  const volumeSlider = useVolumeSlider(
-    volume,
-    (newVolume) =>
-      window.electron.miniPlayer.setVolume({ volume: newVolume, final: false }),
-    (newVolume) => {
+  const volumeSlider = useSliderDraft(volume, {
+    onCommit: (newVolume) => {
       setVolume(newVolume);
       window.electron.miniPlayer.setVolume({ volume: newVolume, final: true });
     },
-  );
+    onPreview: (newVolume) =>
+      window.electron.miniPlayer.setVolume({ volume: newVolume, final: false }),
+  });
 
   const toggleVolumeControls = (event: React.MouseEvent<HTMLElement>) => {
     setVolumeAnchorEl(volumeOpen ? null : event.currentTarget);
@@ -497,7 +497,8 @@ export default function MiniPlayer() {
             <Slider
               disabled={!currentTrack}
               max={duration}
-              onChange={handleSeekChange}
+              onChange={seekSlider.onChange}
+              onChangeCommitted={seekSlider.onChangeCommitted}
               size="small"
               sx={{
                 mx: 0.5,
@@ -513,7 +514,7 @@ export default function MiniPlayer() {
                   },
                 },
               }}
-              value={seekPosition}
+              value={seekSlider.value}
             />
             <Typography
               sx={{ ml: 1, minWidth: '40px', color: 'white' }}

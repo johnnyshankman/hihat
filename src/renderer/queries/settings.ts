@@ -47,8 +47,70 @@ export function useSettings() {
   });
 }
 
+// Longer than the switch, checkbox and hover animations.
+const SAVE_DELAY_MS = 250;
+let saveTimer: number | undefined;
+/** Changes on screen but not on disk yet, and what they replaced. */
+let unsaved: {
+  changes: Partial<Settings>;
+  previous: Partial<Settings>;
+} | null = null;
+
+function mergeIntoCache(partial: Partial<Settings>): void {
+  queryClient.setQueryData<Settings>(queryKeys.settings, (old) =>
+    old ? { ...old, ...partial } : old,
+  );
+}
+
+function flushSettings(): void {
+  window.clearTimeout(saveTimer);
+  if (!unsaved) return;
+  const { changes, previous } = unsaved;
+  unsaved = null;
+  window.electron.settings.update(changes).catch((err: unknown) => {
+    // Newer unsaved changes to the same settings win over the rollback.
+    mergeIntoCache({ ...previous, ...unsaved?.changes });
+    console.error('Failed to update settings:', err);
+    useUIStore
+      .getState()
+      .showNotification('Failed to update settings', 'error');
+  });
+}
+
 /**
- * Update settings via partial-merge.
+ * Change settings: on screen before this returns, on disk once things settle.
+ *
+ * Every save rewrites the whole database file and blocks the main process,
+ * which also delivers mouse input. Waiting keeps that out of the animation
+ * the change set off, and turns a burst of changes into one save.
+ */
+export function saveSettings(partial: Partial<Settings>): void {
+  const current = getSettingsSnapshot();
+  const replaced = current
+    ? Object.fromEntries(
+        Object.keys(partial).map((key) => [
+          key,
+          current[key as keyof Settings],
+        ]),
+      )
+    : {};
+  unsaved = {
+    changes: { ...unsaved?.changes, ...partial },
+    previous: { ...replaced, ...unsaved?.previous },
+  };
+  mergeIntoCache(partial);
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(flushSettings, SAVE_DELAY_MS);
+}
+
+// Don't lose a change made just before quitting or reloading.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushSettings);
+}
+
+/**
+ * Update settings and wait for the save, for the rare caller that needs it on
+ * disk before going on. Everything else uses `saveSettings`.
  *
  * The IPC contract accepts `Partial<Settings>` and merges on the main side
  * (see settings:update handler), so concurrent writes to different fields
@@ -75,33 +137,15 @@ export function useUpdateSettings() {
         .getState()
         .showNotification('Failed to update settings', 'error');
     },
-    // No invalidate — the optimistic merge is authoritative for what we
-    // just wrote, and there are no side effects that would change other
-    // settings fields. Skipping the refetch avoids unnecessary IPC churn
-    // for high-frequency setters (volume, lastPlayedSongId).
+    // No invalidate: the optimistic merge is what we just wrote.
   });
 }
 
-/**
- * Switch the library between Songs and Albums. Writes the cache before
- * returning (a mutation's optimistic update lands a few ticks later), so
- * a Library mounted by the same click opens straight into the right view.
- */
+/** Switch the library between Songs and Albums. */
 export function setLibraryViewMode(
   libraryViewMode: Settings['libraryViewMode'],
 ): void {
   const previous = getSettingsSnapshot()?.libraryViewMode;
   if (!previous || previous === libraryViewMode) return;
-  const write = (mode: Settings['libraryViewMode']) =>
-    queryClient.setQueryData<Settings>(queryKeys.settings, (old) =>
-      old ? { ...old, libraryViewMode: mode } : old,
-    );
-  write(libraryViewMode);
-  window.electron.settings.update({ libraryViewMode }).catch((err: unknown) => {
-    write(previous);
-    console.error('Failed to save library view:', err);
-    useUIStore
-      .getState()
-      .showNotification('Failed to update settings', 'error');
-  });
+  saveSettings({ libraryViewMode });
 }

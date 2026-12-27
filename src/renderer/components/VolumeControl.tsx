@@ -3,7 +3,7 @@ import { IconButton, Slider, Tooltip } from '@mui/material';
 import { VolumeDown, VolumeOff, VolumeUp } from '@mui/icons-material';
 import { useSettingsAndPlaybackStore } from '../stores';
 import { useSettings } from '../queries';
-import useVolumeSlider from '../hooks/useVolumeSlider';
+import useSliderDraft from '../hooks/useSliderDraft';
 import { playerSliderSx } from '../styles/sliderStyles';
 
 /**
@@ -18,7 +18,10 @@ function VolumeControl() {
   );
   const setVolume = useSettingsAndPlaybackStore((state) => state.setVolume);
   const toggleMute = useSettingsAndPlaybackStore((state) => state.toggleMute);
-  const slider = useVolumeSlider(savedVolume, previewVolume, setVolume);
+  const slider = useSliderDraft(savedVolume, {
+    onCommit: setVolume,
+    onPreview: previewVolume,
+  });
 
   const muted = slider.value === 0;
   let VolumeIcon = VolumeUp;

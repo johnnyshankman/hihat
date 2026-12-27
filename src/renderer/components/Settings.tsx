@@ -20,7 +20,7 @@ import {
   useResetDatabase,
   useSettings,
   useTracks,
-  useUpdateSettings,
+  saveSettings,
   getSettingsSnapshot,
   DEFAULT_COLUMNS,
 } from '../queries';
@@ -452,7 +452,6 @@ export default function Settings({ onClose }: SettingsProps) {
     usePlaylists().data?.filter(
       (playlist) => !playlist.isSmart && playlist.trackIds.length > 0,
     ).length ?? 0;
-  const updateSettings = useUpdateSettings();
   const resetDatabaseMutation = useResetDatabase();
 
   // Rescans, imports and backups run in the background with progress in
@@ -476,11 +475,11 @@ export default function Settings({ onClose }: SettingsProps) {
 
   const handleThemeChange = () => {
     const newTheme = theme === 'light' ? 'dark' : 'light';
-    updateSettings.mutate({ theme: newTheme });
+    saveSettings({ theme: newTheme });
   };
 
   const handleSortArtistByAlbumArtistChange = () => {
-    updateSettings.mutate({
+    saveSettings({
       sortArtistByAlbumArtist: !sortArtistByAlbumArtist,
     });
   };
@@ -490,7 +489,7 @@ export default function Settings({ onClose }: SettingsProps) {
     // optimistic merge) so rapid checkbox clicks see the previous
     // optimistic state instead of stale closure data.
     const current = getSettingsSnapshot()?.columns ?? columns;
-    updateSettings.mutate({
+    saveSettings({
       columns: { ...current, [column]: !current[column] },
     });
   };

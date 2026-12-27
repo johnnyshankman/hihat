@@ -1,7 +1,14 @@
 /* eslint-disable radix */
 /* eslint-disable @typescript-eslint/no-shadow */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { TestHelpers } from './helpers/test-helpers';
+
+/** A setting as saved on disk. Changes are saved shortly after they show. */
+const savedSetting = (page: Page, key: string) =>
+  page.evaluate(
+    async (name) => (await (window as any).electron.settings.get())[name],
+    key,
+  );
 
 test.describe('Settings', () => {
   test('should navigate to settings', async () => {
@@ -51,23 +58,17 @@ test.describe('Settings', () => {
     await toggle.click();
     await expect(toggle).not.toBeChecked();
 
-    const persistedAfterOff = await page.evaluate(() =>
-      (window as any).electron.settings
-        .get()
-        .then((s: any) => s.sortArtistByAlbumArtist),
-    );
-    expect(persistedAfterOff).toBe(false);
+    await expect
+      .poll(() => savedSetting(page, 'sortArtistByAlbumArtist'))
+      .toBe(false);
 
     // Flip back ON.
     await toggle.click();
     await expect(toggle).toBeChecked();
 
-    const persistedAfterOn = await page.evaluate(() =>
-      (window as any).electron.settings
-        .get()
-        .then((s: any) => s.sortArtistByAlbumArtist),
-    );
-    expect(persistedAfterOn).toBe(true);
+    await expect
+      .poll(() => savedSetting(page, 'sortArtistByAlbumArtist'))
+      .toBe(true);
 
     await TestHelpers.takeScreenshot(page, 'settings-sorting-section');
 
@@ -98,20 +99,10 @@ test.describe('Settings', () => {
     }
     const newThemeIsDark = await themeToggle.isChecked();
 
-    // Verify the theme persisted in the store
-    const themeInStore = await page.evaluate(() => {
-      // Access the window object to get the theme from the store
-      // The theme is managed by Zustand and exposed through the settings store
-      return (window as any).electron?.settings?.get
-        ? (window as any).electron.settings.get().then((s: any) => s.theme)
-        : null;
-    });
-
-    // If we can access the store, verify it matches the toggle state
-    if (themeInStore) {
-      const expectedTheme = newThemeIsDark ? 'dark' : 'light';
-      expect(themeInStore).toBe(expectedTheme);
-    }
+    // Verify the theme was saved
+    await expect
+      .poll(() => savedSetting(page, 'theme'))
+      .toBe(newThemeIsDark ? 'dark' : 'light');
 
     await TestHelpers.takeScreenshot(page, 'theme-changed');
 

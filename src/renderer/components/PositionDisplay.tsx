@@ -1,6 +1,7 @@
 import { Box, Typography, Slider } from '@mui/material';
 import { useSettingsAndPlaybackStore } from '../stores';
 import { formatDuration } from '../utils/formatters';
+import useSliderDraft from '../hooks/useSliderDraft';
 import { playerSliderSx } from '../styles/sliderStyles';
 
 interface PositionDisplayProps {
@@ -23,8 +24,12 @@ export default function PositionDisplay({
     (state) => state.seekToPosition,
   );
 
-  const formattedSeekPosition = formatDuration(position);
-  const timeLeftMs = duration - position;
+  // Seeking restarts the audio, so a drag only moves the thumb and the times
+  // until it's let go.
+  const slider = useSliderDraft(position, { onCommit: seekToPosition });
+
+  const formattedSeekPosition = formatDuration(slider.value);
+  const timeLeftMs = duration - slider.value;
   const formattedTimeLeft =
     timeLeftMs <= 0 ? '-0:00' : `-${formatDuration(timeLeftMs)}`;
 
@@ -56,15 +61,14 @@ export default function PositionDisplay({
       <Slider
         disabled={disabled}
         max={duration}
-        onChange={(_, val) => {
-          seekToPosition(val as number);
-        }}
+        onChange={slider.onChange}
+        onChangeCommitted={slider.onChangeCommitted}
         size="small"
         sx={{
           mx: 0.25,
           ...playerSliderSx,
         }}
-        value={position}
+        value={slider.value}
       />
       <Typography
         color="textSecondary"

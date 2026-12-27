@@ -1,17 +1,17 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import useVolumeSlider from '../renderer/hooks/useVolumeSlider';
+import useSliderDraft from '../renderer/hooks/useSliderDraft';
 
 // Lets act() flush renders outside a testing library.
 Object.assign(window, { IS_REACT_ACT_ENVIRONMENT: true });
 
-describe('useVolumeSlider', () => {
+describe('useSliderDraft', () => {
   it('previews every step of a drag but commits only on release', () => {
     const onPreview = jest.fn();
     const onCommit = jest.fn();
-    let slider!: ReturnType<typeof useVolumeSlider>;
+    let slider!: ReturnType<typeof useSliderDraft>;
     function Harness({ volume }: { volume: number }) {
-      slider = useVolumeSlider(volume, onPreview, onCommit);
+      slider = useSliderDraft(volume, { onCommit, onPreview });
       return null;
     }
     const root = createRoot(document.createElement('div'));

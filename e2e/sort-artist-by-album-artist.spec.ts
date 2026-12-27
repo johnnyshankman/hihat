@@ -162,14 +162,17 @@ test.describe('Artist column — sort by raw artist (toggle off)', () => {
     await expect(toggle).not.toBeChecked();
 
     // Confirm the value made it through IPC, not just the local switch state.
-    const persistedAfterOff = await page.evaluate(() =>
-      (window as Window & { electron?: any }).electron.settings
-        .get()
-        .then((s: { sortArtistByAlbumArtist: boolean }) =>
-          Boolean(s.sortArtistByAlbumArtist),
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (window as Window & { electron?: any }).electron.settings
+            .get()
+            .then((s: { sortArtistByAlbumArtist: boolean }) =>
+              Boolean(s.sortArtistByAlbumArtist),
+            ),
         ),
-    );
-    expect(persistedAfterOff).toBe(false);
+      )
+      .toBe(false);
 
     // Settings opens as a temporary MUI Drawer that overlays the library and
     // intercepts pointer events for everything underneath. Press Escape to

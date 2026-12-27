@@ -159,7 +159,7 @@ test.describe('Resizable sidebar', () => {
     await setWindowSize(app, page, DEFAULT_WINDOW);
     await expectSidebarWidth(page, MAX_WIDTH);
     // Resizing the window never rewrites the saved preference.
-    expect(await savedWidth(page)).toBe(MAX_WIDTH);
+    await expect.poll(() => savedWidth(page)).toBe(MAX_WIDTH);
   });
 
   test('width survives a relaunch', async () => {
