@@ -12,7 +12,6 @@ export const duration = {
 
 export const easing = {
   out: 'var(--ease-out)',
-  standard: 'var(--ease-standard)',
 } as const;
 
 const transitionOf =
