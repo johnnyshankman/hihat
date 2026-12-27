@@ -6,7 +6,7 @@ import React, {
   useState,
 } from 'react';
 import { Box } from '@mui/material';
-import { useSettings, useUpdateSettings } from '../queries';
+import { useSettings, saveSettings } from '../queries';
 import { useUIStore } from '../stores';
 import {
   SIDEBAR_DEFAULT_WIDTH,
@@ -53,8 +53,6 @@ function setDragBodyStyles(active: boolean) {
  */
 export default function SidebarResizeHandle() {
   const storedWidth = useSettings().data?.sidebarWidth ?? null;
-  // `mutate` is stable across renders, unlike the mutation result object.
-  const { mutate: updateSettings } = useUpdateSettings();
   const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const settingsOpen = useUIStore((state) => state.settingsOpen);
   // The Settings sheet covers the sidebar, but this handle sits one layer
@@ -87,12 +85,12 @@ export default function SidebarResizeHandle() {
     setDragBodyStyles(false);
     setDragging(false);
     if (drag.latest !== drag.startWidth) {
-      updateSettings({ sidebarWidth: drag.latest });
+      saveSettings({ sidebarWidth: drag.latest });
     } else {
       // Moves wrote the shown (window-clamped) width over the preference.
       applyPreferredWidth(drag.preferred);
     }
-  }, [updateSettings]);
+  }, []);
 
   useEffect(
     () => () => {
@@ -146,7 +144,7 @@ export default function SidebarResizeHandle() {
       className="hihat-resize-handle"
       data-resizing={dragging ? '' : undefined}
       data-testid="sidebar-resize-handle"
-      onDoubleClick={() => updateSettings({ sidebarWidth: null })}
+      onDoubleClick={() => saveSettings({ sidebarWidth: null })}
       onLostPointerCapture={finishDrag}
       onPointerCancel={finishDrag}
       onPointerDown={handlePointerDown}

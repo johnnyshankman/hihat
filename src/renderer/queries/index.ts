@@ -34,6 +34,7 @@ export {
   useSettings,
   useUpdateSettings,
   getSettingsSnapshot,
+  saveSettings,
   setLibraryViewMode,
   DEFAULT_COLUMNS,
 } from './settings';

@@ -115,114 +115,21 @@ body[data-mini-player="true"] #root {
   height: 100%;
 }
 
-
-li {
-  list-style: none;
-}
-
-a {
-  text-decoration: none;
-  height: fit-content;
-  width: fit-content;
-  margin: 10px;
-}
-
-a:hover {
-  opacity: 1;
-  text-decoration: none;
-}
-
-.Hello {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: 20px 0;
-}
-
-.loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  font-size: 16px;
-}
-
-.play-button {
-  opacity: 0;
-  transition: opacity var(--motion-fast) var(--ease-standard);
-}
-
-tr:hover .play-button {
-  opacity: 1;
-}
-
-@keyframes highlight-pulse {
-  0% {
-    background-color: rgba(52, 120, 218, 0.3); /* Updated to match our primary color */
-    box-shadow: 0 0 10px rgba(52, 120, 218, 0.5);
-  }
-  50% {
-    background-color: rgba(52, 120, 218, 0.1);
-    box-shadow: 0 0 5px rgba(52, 120, 218, 0.2);
-  }
-  100% {
-    background-color: rgba(52, 120, 218, 0.3);
-    box-shadow: 0 0 10px rgba(52, 120, 218, 0.5);
-  }
-}
-
-/* Navigation feedback effect */
-.navigating {
-  animation: navigate-pulse 0.3s ease-in-out;
-}
-
-@keyframes navigate-pulse {
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(0.99);
-  }
-}
-
 /* Window dragging styles */
 .draggable {
   -webkit-app-region: drag;
 }
 
-.non-draggable {
-  -webkit-app-region: no-drag;
-}
-
 /* Make sure all interactive elements are not draggable */
-button, input, a, [role="button"],
+button, input, [role="button"],
 .MuiSlider-root, .MuiIconButton-root, .MuiButton-root,
-.MuiListItemButton-root, .MuiTableContainer-root, .MuiDataGrid-root,
-.MuiSelect-root, .MuiMenuItem-root, .MuiCheckbox-root, .MuiRadio-root,
-.MuiSwitch-root, .MuiTabs-root, .MuiTab-root, .MuiAccordion-root,
-.MuiAccordionSummary-root, .MuiAccordionDetails-root {
+.MuiListItemButton-root, .MuiSelect-root, .MuiMenuItem-root,
+.MuiCheckbox-root, .MuiSwitch-root {
   -webkit-app-region: no-drag !important;
 }
 
 /* Ensure scrollable areas are not draggable */
-.MuiTableContainer-root, .MuiDataGrid-root,
 [role="grid"], [role="listbox"], [role="list"],
 .MuiList-root, .MuiMenu-root, .MuiPopover-root {
   -webkit-app-region: no-drag !important;
-}
-
-
-/**
- * Give the library/playlist table proper padding on left and right
- */
-.MuiTableCell-root:first-child {
-  padding-left: 12px;
-}
-.MuiTableCell-root:last-child {
-  padding-right: 12px;
-}
-
-.MuiTableBody-root .MuiTableCell-root {
-  padding-top: 0px !important;
-  padding-bottom: 0px !important;
 }

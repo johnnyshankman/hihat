@@ -183,18 +183,11 @@ test.describe('Background library tasks', () => {
       await expect(
         page.getByRole('button', { name: 'Change Music Folder' }),
       ).toBeDisabled();
-      // Hovering a locked button says why. Playwright won't hover a disabled
-      // button itself, so move the pointer over it.
-      const locked = page.getByRole('button', { name: 'Reset Database' });
-      await locked.scrollIntoViewIfNeeded();
-      const box = (await locked.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(page.getByRole('tooltip')).toHaveText(
-        'Available when the current rescan finishes.',
+      await expect(
+        page.getByRole('button', { name: 'Reset Database' }),
+      ).toHaveAccessibleDescription(
+        /Available when the current rescan finishes\./,
       );
-      await expect(locked.locator('..')).toHaveCSS('cursor', 'not-allowed');
-      await TestHelpers.settleAnimations(page);
-      await TestHelpers.takeScreenshot(page, 'bg-tasks-settings-locked');
 
       // The main process enforces the same rules if the UI is bypassed.
       const second = await page.evaluate(

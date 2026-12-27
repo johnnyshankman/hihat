@@ -32,6 +32,13 @@ export interface PlayerPlaybackState {
   canGoNext: boolean;
 }
 
+/** A volume set from the mini player. */
+export interface VolumeChange {
+  volume: number;
+  /** False for the steps of a drag, which are heard but not saved. */
+  final: boolean;
+}
+
 /** A task and what it needs to run, or to be run again. */
 export type LibraryTaskRequest =
   | { kind: 'scan' }
@@ -119,6 +126,7 @@ export type Channels =
   // Library operations
   | 'library:scan'
   | 'library:changeFolder'
+  | 'library:openFolder'
   | 'library:import'
   | 'library:backup'
   | 'library:restore'
@@ -250,6 +258,7 @@ export interface IPCRequests {
   'library:scan': { libraryPath: string };
   /** Switch the library to this folder, keeping matching songs' history. */
   'library:changeFolder': { libraryPath: string };
+  'library:openFolder': void;
   'library:import': { files: string[] };
   'library:backup': { backupPath: string };
   'library:restore': { restorePath: string };
@@ -321,7 +330,7 @@ export interface IPCRequests {
   'miniPlayer:nextTrack': void;
   'miniPlayer:previousTrack': void;
   'miniPlayer:seek': number;
-  'miniPlayer:setVolume': number;
+  'miniPlayer:setVolume': VolumeChange;
   'miniPlayer:toggleRepeat': void;
   'miniPlayer:toggleShuffle': void;
   'miniPlayer:trackChanged': Track | null;
@@ -336,7 +345,7 @@ export interface IPCRequests {
   'player:pausePlayback': void;
   'player:resumePlayback': void;
   'player:seek': number;
-  'player:setVolume': number;
+  'player:setVolume': VolumeChange;
   'player:toggleRepeat': void;
   'player:toggleShuffle': void;
 
@@ -399,6 +408,8 @@ export interface IPCResponses {
     tracksRemoved: number;
   };
   'library:changeFolder': { success: boolean; message: string };
+  /** False when the folder can't be opened, e.g. its drive is unplugged. */
+  'library:openFolder': boolean;
   'library:import': { success: boolean; message: string; tracksAdded: number };
   'library:backup': void;
   'library:restore': void;
@@ -618,7 +629,7 @@ export interface IPCEventPayloads {
   'player:nextTrack': void;
   'player:previousTrack': void;
   'player:seek': number;
-  'player:setVolume': number;
+  'player:setVolume': VolumeChange;
   'player:toggleRepeat': void;
   'player:toggleShuffle': void;
   'player:pausePlayback': void;

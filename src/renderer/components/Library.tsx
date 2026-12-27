@@ -4,6 +4,7 @@ import React, {
   useRef,
   useEffect,
   useCallback,
+  useDeferredValue,
 } from 'react';
 import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import { keyframes } from '@mui/system';
@@ -25,7 +26,7 @@ import {
   useDeleteFile,
   getPlaylistsSnapshot,
   useSettings,
-  useUpdateSettings,
+  saveSettings,
   DEFAULT_COLUMNS,
 } from '../queries';
 import TrackContextMenu from './TrackContextMenu';
@@ -112,17 +113,19 @@ export default function Library() {
   const globalFilter = useLibraryStore(
     (state) => state.searchFilters.library ?? '',
   );
-  // Settings live in TanStack Query. updateSettings.mutate is the
+  // Settings live in TanStack Query. saveSettings is the
   // unified write surface; the cross-store fan-out from sort changes
   // (into libraryStore.libraryViewState so trackSelectionUtils sees
   // the new sort for next/prev math) happens explicitly at the call
   // site below.
   const settings = useSettings().data;
-  const updateSettings = useUpdateSettings();
   const columnVisibility = settings?.columns ?? DEFAULT_COLUMNS;
   const columnWidths = settings?.columnWidths ?? null;
   const persistedSorting = settings?.librarySorting ?? DEFAULT_LIBRARY_SORTING;
-  const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  // Deferred, so the toggle in Settings moves before a large list re-sorts.
+  const sortArtistByAlbumArtist = useDeferredValue(
+    settings?.sortArtistByAlbumArtist ?? true,
+  );
   const viewMode = settings?.libraryViewMode ?? 'table';
   const isAlbumView = viewMode === 'albums';
   // Re-mint the sorting reference when the artist-comparator toggle flips
@@ -131,7 +134,7 @@ export default function Library() {
   // re-sorts without requiring a manual header click. Changing only the
   // column's `sortingFn` is not enough — the sort memo doesn't depend on
   // column metadata. The useEffect-based approach (pushing a re-sort
-  // signal through setSorting → onSortingChange → updateSettings.mutate)
+  // signal through setSorting → onSortingChange → saveSettings)
   // fails in practice because the async mutation path collapses the new
   // librarySorting reference back via TanStack Query's structural sharing
   // when the content is unchanged. `slice()` is O(k) where k ≤ 2.
@@ -398,7 +401,7 @@ export default function Library() {
   );
 
   // Resolve Tanstack's updater-or-value to a plain value, persist via
-  // useUpdateSettings, and explicitly fan out to libraryViewState so
+  // saveSettings, and explicitly fan out to libraryViewState so
   // trackSelectionUtils sees the new sort for next/prev track math.
   // The fan-out used to live inside the Zustand setter; with settings
   // in TQ it's the call site's responsibility. No useCallback —
@@ -411,7 +414,7 @@ export default function Library() {
     if (!next || next.length === 0) return;
     const { filtering } = useLibraryStore.getState().libraryViewState;
     updateLibraryViewState(next, filtering);
-    updateSettings.mutate({ librarySorting: next });
+    saveSettings({ librarySorting: next });
   };
 
   // Expose the scrollToTrack function to the window object
@@ -718,17 +721,17 @@ export default function Library() {
   };
 
   const handleColumnVisibilityToggle = (columnId: string, visible: boolean) => {
-    updateSettings.mutate({
+    saveSettings({
       columns: { ...columnVisibility, [columnId]: visible },
     });
   };
 
   const handleColumnSizingPersist = (sizing: Record<string, number>) => {
-    updateSettings.mutate({ columnWidths: sizing });
+    saveSettings({ columnWidths: sizing });
   };
 
   const handleColumnOrderChange = (newOrder: string[]) => {
-    updateSettings.mutate({ columnOrder: newOrder });
+    saveSettings({ columnOrder: newOrder });
   };
 
   const handleRowDragStart = (

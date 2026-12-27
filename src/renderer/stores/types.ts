@@ -202,11 +202,15 @@ export interface SettingsAndPlaybackStore {
   // playback state.
   queueLeadingStaleCount: number;
 
-  // Volume action: applies to the audio engine synchronously and
-  // mirrors into the TanStack Query settings cache + IPC. The Zustand
-  // store no longer holds the volume value — read via useSettings()
-  // or getSettingsSnapshot().
+  // Volume actions. The Zustand store doesn't hold the volume value — read
+  // it via useSettings() or getSettingsSnapshot().
+  // Makes a volume audible without saving it: for each step of a drag.
+  previewVolume: (volume: number) => void;
+  // Applies to the audio engine and the settings cache right away, and
+  // saves shortly after.
   setVolume: (volume: number) => void;
+  // Mutes, or goes back to the volume from before it hit zero.
+  toggleMute: () => void;
 
   // Route to device ('' = system default), then persist. Rejects on failure.
   setSinkId: (deviceId: string) => Promise<void>;
