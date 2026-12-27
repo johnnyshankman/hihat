@@ -357,24 +357,40 @@ function SwitchRow({
 }
 
 /**
- * A path on one line. The middle gives way first, so the folder's own name
- * stays readable.
+ * The music folder's path, on one line. Opens it in Finder.
+ *
+ * The start gives way first, so the last few folders stay readable: right-to-left
+ * puts the ellipsis on the left, and the inner `bdi` keeps the path itself in
+ * its normal order.
  */
-function FolderPath({ path }: { path: string }) {
-  const split = path.replace(/\/+$/, '').lastIndexOf('/');
-  const clip = {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  } as const;
+function FolderLink({ onClick, path }: { onClick: () => void; path: string }) {
   return (
-    <Box component="span" sx={{ display: 'flex' }} title={path}>
-      <Box component="span" sx={clip}>
-        {path.slice(0, split)}
-      </Box>
-      <Box component="span" sx={{ ...clip, flexShrink: 0, maxWidth: '100%' }}>
-        {path.slice(split)}
-      </Box>
+    <Box
+      component="button"
+      data-testid="music-folder-link"
+      onClick={onClick}
+      sx={{
+        background: 'none',
+        border: 0,
+        borderRadius: '2px',
+        color: 'inherit',
+        cursor: 'pointer',
+        direction: 'rtl',
+        display: 'block',
+        font: 'inherit',
+        maxWidth: '100%',
+        overflow: 'hidden',
+        p: 0,
+        textAlign: 'left',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        '&:hover': { textDecoration: 'underline' },
+        '&:focus-visible': focusRing,
+      }}
+      title={`Open ${path} in Finder`}
+      type="button"
+    >
+      <bdi dir="ltr">{path}</bdi>
     </Box>
   );
 }
@@ -492,6 +508,12 @@ export default function Settings({ onClose }: SettingsProps) {
     saveSettings({
       columns: { ...current, [column]: !current[column] },
     });
+  };
+
+  const handleOpenFolder = async () => {
+    if (!(await window.electron.library.openFolder())) {
+      showNotification('Could not find your music folder', 'error');
+    }
   };
 
   const handleRescanLibrary = () => {
@@ -696,7 +718,7 @@ export default function Settings({ onClose }: SettingsProps) {
             action={libraryPath ? 'Change' : 'Choose'}
             caption={
               libraryPath ? (
-                <FolderPath path={libraryPath} />
+                <FolderLink onClick={handleOpenFolder} path={libraryPath} />
               ) : (
                 'Where your music files live'
               )

@@ -400,6 +400,15 @@ export const libraryHandlers = {
     }
   }) as IPCHandler<'library:changeFolder'>,
 
+  // Takes no path: the renderer can only ever open the saved music folder.
+  'library:openFolder': (async () => {
+    const libraryPath = db.getSettings()?.libraryPath;
+    if (!libraryPath) return false;
+    const error = await shell.openPath(libraryPath);
+    if (error) console.error('Error opening the music folder:', error);
+    return !error;
+  }) as IPCHandler<'library:openFolder'>,
+
   'library:import': (async ({ files }) => {
     try {
       const result = await runExclusive({ kind: 'import' }, async () => ({

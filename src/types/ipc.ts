@@ -126,6 +126,7 @@ export type Channels =
   // Library operations
   | 'library:scan'
   | 'library:changeFolder'
+  | 'library:openFolder'
   | 'library:import'
   | 'library:backup'
   | 'library:restore'
@@ -257,6 +258,7 @@ export interface IPCRequests {
   'library:scan': { libraryPath: string };
   /** Switch the library to this folder, keeping matching songs' history. */
   'library:changeFolder': { libraryPath: string };
+  'library:openFolder': void;
   'library:import': { files: string[] };
   'library:backup': { backupPath: string };
   'library:restore': { restorePath: string };
@@ -406,6 +408,8 @@ export interface IPCResponses {
     tracksRemoved: number;
   };
   'library:changeFolder': { success: boolean; message: string };
+  /** False when the folder can't be opened, e.g. its drive is unplugged. */
+  'library:openFolder': boolean;
   'library:import': { success: boolean; message: string; tracksAdded: number };
   'library:backup': void;
   'library:restore': void;

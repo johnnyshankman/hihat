@@ -56,6 +56,11 @@ const electronHandler = {
       return ipcRenderer.invoke('library:changeFolder', { libraryPath });
     },
 
+    /** Open the current music folder in Finder. */
+    openFolder(): Promise<IPCResponses['library:openFolder']> {
+      return ipcRenderer.invoke('library:openFolder');
+    },
+
     /**
      * Import specific files into the library
      * @param files - Array of file paths to import
