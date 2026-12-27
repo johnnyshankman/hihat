@@ -385,6 +385,7 @@ function FolderLink({ onClick, path }: { onClick: () => void; path: string }) {
         font: 'inherit',
         maxWidth: '100%',
         overflow: 'hidden',
+        fontStyle: 'italic',
         p: 0,
         textAlign: 'left',
         textOverflow: 'ellipsis',
@@ -740,6 +741,7 @@ export default function Settings({ onClose }: SettingsProps) {
           />
           <ButtonRow
             action={runningKind === 'import' ? 'Importing…' : 'Add'}
+            caption="Copies new music to your library"
             details="Copies songs or folders into your music folder. The originals stay where they are, and duplicates are skipped."
             disabledReason={libraryReason}
             label="Add Songs"
@@ -747,6 +749,7 @@ export default function Settings({ onClose }: SettingsProps) {
           />
           <ButtonRow
             action={runningKind === 'scan' ? 'Scanning…' : 'Rescan'}
+            caption="Checks your music folder for changes"
             details="Checks your music folder for new, changed, and removed files."
             disabledReason={libraryReason}
             label="Rescan Library"
@@ -764,15 +767,16 @@ export default function Settings({ onClose }: SettingsProps) {
 
         <Section title="Display">
           <SwitchRow
+            caption="Easier on the eyes"
             checked={theme === 'dark'}
             label="Dark Theme"
             onChange={handleThemeChange}
             testId="theme-toggle"
           />
           <SwitchRow
-            caption="Keeps multi-artist albums together"
+            caption="Keeps multi-artist albums in order"
             checked={sortArtistByAlbumArtist}
-            label="Sort Artist by Album Artist"
+            label="Sort Artist Column by Album Artist"
             onChange={handleSortArtistByAlbumArtistChange}
             testId="sort-artist-by-album-artist-toggle"
           />

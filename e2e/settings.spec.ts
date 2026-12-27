@@ -34,14 +34,14 @@ test.describe('Settings', () => {
     await TestHelpers.closeApp(app);
   });
 
-  test('should render Sort Artist by Album Artist toggle', async () => {
+  test('should render Sort Artist Column by Album Artist toggle', async () => {
     const { app, page } = await TestHelpers.launchApp();
 
     await TestHelpers.navigateToView(page, 'settings');
 
     // Helper text
     await expect(
-      page.getByText('Keeps multi-artist albums together'),
+      page.getByText('Keeps multi-artist albums in order'),
     ).toBeVisible();
 
     // Toggle + label
@@ -49,7 +49,9 @@ test.describe('Settings', () => {
       '[data-testid="sort-artist-by-album-artist-toggle"]',
     );
     await expect(toggle).toBeVisible();
-    await expect(page.getByLabel('Sort Artist by Album Artist')).toBeVisible();
+    await expect(
+      page.getByLabel('Sort Artist Column by Album Artist'),
+    ).toBeVisible();
 
     // Default is ON for fresh installs / migrated rows.
     expect(await toggle.isChecked()).toBe(true);
