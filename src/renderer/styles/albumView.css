@@ -169,7 +169,7 @@
  * and its label look alike.
  */
 .album-disc svg {
-  margin: 0 17px 4px -3px;
+  margin: 0 21px 4px -3px;
   opacity: 0.7;
 }
 
@@ -191,7 +191,7 @@
 
 /* Left-aligned to line up with the album title. */
 .album-track-number {
-  flex: 0 0 16px;
+  flex: 0 0 20px;
   min-width: 0;
   /* Fits two digits; a third runs into the gap instead of being cut off. */
   overflow: visible;
