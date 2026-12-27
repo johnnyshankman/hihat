@@ -122,6 +122,8 @@ interface SettingRowProps {
   caption?: React.ReactNode;
   captionId: string;
   children: React.ReactNode;
+  /** Space between the text and the control. */
+  gap?: number;
   /** Render as a label so clicking anywhere on the row flips its switch. */
   isLabel?: boolean;
   label: string;
@@ -163,6 +165,7 @@ function SettingRow({
   caption,
   captionId,
   children,
+  gap = 3,
   isLabel = false,
   label,
   labelId,
@@ -173,7 +176,7 @@ function SettingRow({
       sx={{
         alignItems: 'center',
         display: 'flex',
-        gap: 1.5,
+        gap,
         minHeight: 38,
         py: 0.75,
         '& + &': {
@@ -284,6 +287,8 @@ function ButtonRow({
     <SettingRow
       caption={caption}
       captionId={`${id}-caption`}
+      // The long reset caption needs the width to stay on two lines.
+      gap={destructive ? 1.5 : undefined}
       label={label}
       labelId={`${id}-label`}
     >
