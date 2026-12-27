@@ -16,6 +16,16 @@ export const easing = {
   standard: 'var(--ease-standard)',
 } as const;
 
+/**
+ * `transition` values for hover feedback on buttons and clickable rows, so
+ * they all share one rhythm: quick as the pointer arrives, softer as it
+ * leaves. Put `leave` on the element and `enter` on its :hover.
+ */
+export const hoverTransition = {
+  enter: (property: string): string => `${property} ${duration.instant} linear`,
+  leave: (property: string): string => `${property} ${duration.fast} ease-out`,
+} as const;
+
 /** Global keyframes declared in App.css. */
 export const FADE_IN = 'hihat-fade-in';
 

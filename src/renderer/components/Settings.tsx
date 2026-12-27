@@ -32,7 +32,7 @@ import {
 } from '../utils/libraryTasks';
 import type { LibraryTaskKind } from '../../types/ipc';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
-import { duration } from '../styles/motion';
+import { duration, hoverTransition } from '../styles/motion';
 import ConfirmationDialog from './ConfirmationDialog';
 
 const TASK_LABELS: Record<LibraryTaskKind, string> = {
@@ -136,21 +136,25 @@ const rowHoverSx = {
   cursor: 'pointer',
   isolation: 'isolate',
   position: 'relative',
+  transition: hoverTransition.leave('border-color'),
   '&::before': {
     content: '""',
     // The group's side padding, and the divider's height above the row.
     inset: '-1px -12px 0',
     position: 'absolute',
-    transition: `background-color ${duration.instant} ease-out`,
+    transition: hoverTransition.leave('background-color'),
     zIndex: -1,
   },
   // The group's own padding above its first row and below its last.
   '&:first-of-type::before': { top: '-2px' },
   '&:last-of-type::before': { bottom: '-2px' },
-  '& + &:hover, &:hover + &': { borderColor: 'transparent' },
+  '& + &:hover, &:hover + &': {
+    borderColor: 'transparent',
+    transition: hoverTransition.enter('border-color'),
+  },
   '&:hover::before': {
     backgroundColor: 'rowHover',
-    transitionTimingFunction: 'linear',
+    transition: hoverTransition.enter('background-color'),
   },
 } as const;
 
@@ -267,8 +271,10 @@ function ButtonRow({
         minWidth: 72,
         px: 1.25,
         py: 0.5,
+        transition: hoverTransition.leave('background-color'),
         '&:hover': {
           backgroundColor: (t) => alpha(t.palette.text.primary, 0.16),
+          transition: hoverTransition.enter('background-color'),
         },
         '&.Mui-focusVisible': focusRing,
       }}
