@@ -5,6 +5,7 @@
  * both.
  */
 export const duration = {
+  instant: 'var(--motion-instant)',
   fast: 'var(--motion-fast)',
   base: 'var(--motion-base)',
   slow: 'var(--motion-slow)',

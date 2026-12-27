@@ -73,7 +73,6 @@ const focusRing = {
 
 interface SectionProps {
   children: React.ReactNode;
-  note?: React.ReactNode;
   title: string;
 }
 
@@ -81,7 +80,7 @@ interface SectionProps {
  * A heading and one raised surface holding everything that belongs to it.
  * The surface groups related settings; individual settings never get their own.
  */
-function Section({ children, note, title }: SectionProps) {
+function Section({ children, title }: SectionProps) {
   const titleId = useId();
   return (
     <Box
@@ -89,29 +88,20 @@ function Section({ children, note, title }: SectionProps) {
       component="section"
       sx={{ '& + &': { mt: 2.5 } }}
     >
-      <Box
+      <Typography
+        component="h3"
+        id={titleId}
         sx={{
-          alignItems: 'baseline',
-          display: 'flex',
-          justifyContent: 'space-between',
+          color: 'text.secondary',
+          fontSize: '13px',
+          fontWeight: 600,
+          lineHeight: '16px',
           mb: 0.75,
           px: 1.5,
         }}
       >
-        <Typography
-          component="h3"
-          id={titleId}
-          sx={{
-            color: 'text.secondary',
-            fontSize: '13px',
-            fontWeight: 600,
-            lineHeight: '16px',
-          }}
-        >
-          {title}
-        </Typography>
-        {note}
-      </Box>
+        {title}
+      </Typography>
       <Box
         sx={{
           backgroundColor: 'sheetGroup',
@@ -136,6 +126,28 @@ interface SettingRowProps {
   labelId: string;
 }
 
+/**
+ * Highlights a row that is one big click target. Drawn behind the content and
+ * past its edges, so the text stays put and the corners follow the group's.
+ */
+const rowHoverSx = {
+  cursor: 'pointer',
+  isolation: 'isolate',
+  position: 'relative',
+  '&::before': {
+    borderRadius: '6px',
+    content: '""',
+    inset: '2px -8px',
+    position: 'absolute',
+    transition: `background-color ${duration.instant} ease-out`,
+    zIndex: -1,
+  },
+  '&:hover::before': {
+    backgroundColor: 'rowHover',
+    transitionTimingFunction: 'linear',
+  },
+} as const;
+
 /** One line per setting: label on the left, its control on the right. */
 function SettingRow({
   caption,
@@ -150,7 +162,6 @@ function SettingRow({
       component={isLabel ? 'label' : 'div'}
       sx={{
         alignItems: 'center',
-        cursor: isLabel ? 'pointer' : undefined,
         display: 'flex',
         gap: 1.5,
         minHeight: 38,
@@ -159,6 +170,7 @@ function SettingRow({
           borderTop: '1px solid',
           borderColor: (t) => alpha(t.palette.text.primary, 0.08),
         },
+        ...(isLabel && rowHoverSx),
       }}
     >
       <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
@@ -187,7 +199,8 @@ interface ButtonRowProps {
   destructive?: boolean;
   /** Longer explanation, shown on hover and focus. */
   details?: string;
-  disabled: boolean;
+  /** Why the button can't be used right now. Disables it when set. */
+  disabledReason?: string;
   label: string;
   onClick: () => void;
   /** What the user stands to lose, set apart below the details. */
@@ -199,7 +212,7 @@ function ButtonRow({
   caption,
   destructive = false,
   details = '',
-  disabled,
+  disabledReason,
   label,
   onClick,
   warning,
@@ -207,17 +220,22 @@ function ButtonRow({
   const id = useId();
   const describedBy = [
     caption && `${id}-caption`,
-    details && `${id}-details`,
+    (details || disabledReason) && `${id}-details`,
   ].filter(Boolean);
-  const tooltip = (
-    <>
-      {details}
-      {warning && (
-        <Box component="span" sx={{ display: 'block', mt: 1 }}>
-          <strong>Warning:</strong> {warning}
-        </Box>
-      )}
-    </>
+  const disabled = Boolean(disabledReason);
+  const explanation = disabledReason ? (
+    <span>{disabledReason}</span>
+  ) : (
+    details && (
+      <>
+        {details}
+        {warning && (
+          <Box component="span" sx={{ display: 'block', mt: 1 }}>
+            <strong>Warning:</strong> {warning}
+          </Box>
+        )}
+      </>
+    )
   );
   const button = (
     <Button
@@ -237,7 +255,6 @@ function ButtonRow({
             ? t.palette.error.light
             : t.palette.error.dark;
         },
-        flexShrink: 0,
         fontSize: '12px',
         fontWeight: 500,
         lineHeight: '16px',
@@ -261,18 +278,24 @@ function ButtonRow({
       labelId={`${id}-label`}
     >
       {/* Always present, so screen readers get it without the tooltip open. */}
-      {details && (
+      {explanation && (
         <span hidden id={`${id}-details`}>
-          {tooltip}
+          {explanation}
         </span>
       )}
-      {details && !disabled ? (
-        <Tooltip describeChild placement="right" title={tooltip}>
+      {/* Disabled buttons ignore the pointer, so the wrapper handles it. */}
+      <Tooltip describeChild placement="right" title={explanation}>
+        <Box
+          component="span"
+          sx={{
+            cursor: disabled ? 'not-allowed' : undefined,
+            display: 'inline-flex',
+            flexShrink: 0,
+          }}
+        >
           {button}
-        </Tooltip>
-      ) : (
-        button
-      )}
+        </Box>
+      </Tooltip>
     </SettingRow>
   );
 }
@@ -603,16 +626,11 @@ export default function Settings({ onClose }: SettingsProps) {
     setResetDialogOpen(false);
   };
 
-  const busyNote = taskRunning && (
-    <Typography
-      data-testid="settings-task-locked"
-      // Shorter than the heading, so its arrival never shifts the rows.
-      sx={{ color: 'text.secondary', fontSize: '12px', lineHeight: '12px' }}
-    >
-      Available when the current{' '}
-      {runningKind ? TASK_LABELS[runningKind] : 'task'} finishes.
-    </Typography>
-  );
+  const taskReason = taskRunning
+    ? `Available when the current ${runningKind ? TASK_LABELS[runningKind] : 'task'} finishes.`
+    : undefined;
+  const libraryReason =
+    taskReason ?? (libraryPath ? undefined : 'Choose a music folder first.');
 
   return (
     <Box
@@ -664,7 +682,7 @@ export default function Settings({ onClose }: SettingsProps) {
       </Box>
 
       <Box sx={{ pb: 2, pt: 1.5, px: 2, WebkitAppRegion: 'no-drag' }}>
-        <Section note={busyNote} title="Library">
+        <Section title="Library">
           <ButtonRow
             action={libraryPath ? 'Change' : 'Choose'}
             caption={
@@ -675,7 +693,7 @@ export default function Settings({ onClose }: SettingsProps) {
               )
             }
             details="The folder on your computer where your music files live. hihat scans this folder and all its subfolders."
-            disabled={taskRunning}
+            disabledReason={taskReason}
             label="Music Folder"
             onClick={handleSelectLibraryPath}
             warning={
@@ -687,14 +705,14 @@ export default function Settings({ onClose }: SettingsProps) {
           <ButtonRow
             action={runningKind === 'import' ? 'Importing…' : 'Add'}
             details="Copies songs or folders into your music folder. The originals stay where they are, and duplicates are skipped."
-            disabled={!libraryPath || taskRunning}
+            disabledReason={libraryReason}
             label="Add Songs"
             onClick={handleAddSongs}
           />
           <ButtonRow
             action={runningKind === 'scan' ? 'Scanning…' : 'Rescan'}
             details="Checks your music folder for new, changed, and removed files."
-            disabled={!libraryPath || taskRunning}
+            disabledReason={libraryReason}
             label="Rescan Library"
             onClick={handleRescanLibrary}
           />
@@ -702,7 +720,7 @@ export default function Settings({ onClose }: SettingsProps) {
             action={runningKind === 'backup' ? 'Backing Up…' : 'Back Up'}
             caption="Mirrors your library, including removals"
             details="Copies new and changed songs to the folder or drive you pick. Songs you’ve removed from your library move to a .hihat-trash folder there until your next backup."
-            disabled={!libraryPath || taskRunning}
+            disabledReason={libraryReason}
             label="Backup Library"
             onClick={handleBackupLibrary}
           />
@@ -761,12 +779,12 @@ export default function Settings({ onClose }: SettingsProps) {
           </Box>
         </Section>
 
-        <Section note={busyNote} title="Advanced">
+        <Section title="Advanced">
           <ButtonRow
             action="Reset"
             caption="Clears play counts, playlists, and settings. Your music files are never touched."
             destructive
-            disabled={taskRunning}
+            disabledReason={taskReason}
             label="Reset Database"
             onClick={handleResetDatabase}
           />
