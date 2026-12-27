@@ -184,16 +184,12 @@
 }
 
 @keyframes vt-moveStripes {
-  from {
-    background-position-x: 0;
-  }
-  to {
-    background-position-x: 1000px;
-  }
+  from { background-position-x: 0; }
+  to { background-position-x: 1000px; }
 }
 
 /* Draggable headers — grab cursor */
-.vt-th[draggable='true'] {
+.vt-th[draggable="true"] {
   cursor: grab;
 }
 
@@ -304,8 +300,7 @@
 }
 
 .browser-column-focused {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--vt-text-primary) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vt-text-primary) 15%, transparent);
 }
 
 .browser-column + .browser-column {

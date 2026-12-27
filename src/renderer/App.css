@@ -94,20 +94,18 @@ body {
   overflow: hidden;
 }
 
-html,
-body,
-#root {
+html, body, #root {
   width: 100%;
   height: 100%;
 }
 
 /* Ensure mini player takes up full space */
-body[data-mini-player='true'] {
+body[data-mini-player="true"] {
   overflow: hidden;
-  background-color: #0a0a0a; /* Darker background for mini player */
+  background-color: #0A0A0A; /* Darker background for mini player */
 }
 
-body[data-mini-player='true'] #root {
+body[data-mini-player="true"] #root {
   position: fixed;
   top: 0;
   left: 0;
@@ -116,6 +114,7 @@ body[data-mini-player='true'] #root {
   width: 100%;
   height: 100%;
 }
+
 
 li {
   list-style: none;
@@ -159,12 +158,7 @@ tr:hover .play-button {
 
 @keyframes highlight-pulse {
   0% {
-    background-color: rgba(
-      52,
-      120,
-      218,
-      0.3
-    ); /* Updated to match our primary color */
+    background-color: rgba(52, 120, 218, 0.3); /* Updated to match our primary color */
     box-shadow: 0 0 10px rgba(52, 120, 218, 0.5);
   }
   50% {
@@ -183,8 +177,7 @@ tr:hover .play-button {
 }
 
 @keyframes navigate-pulse {
-  0%,
-  100% {
+  0%, 100% {
     transform: scale(1);
   }
   50% {
@@ -202,40 +195,22 @@ tr:hover .play-button {
 }
 
 /* Make sure all interactive elements are not draggable */
-button,
-input,
-a,
-[role='button'],
-.MuiSlider-root,
-.MuiIconButton-root,
-.MuiButton-root,
-.MuiListItemButton-root,
-.MuiTableContainer-root,
-.MuiDataGrid-root,
-.MuiSelect-root,
-.MuiMenuItem-root,
-.MuiCheckbox-root,
-.MuiRadio-root,
-.MuiSwitch-root,
-.MuiTabs-root,
-.MuiTab-root,
-.MuiAccordion-root,
-.MuiAccordionSummary-root,
-.MuiAccordionDetails-root {
+button, input, a, [role="button"],
+.MuiSlider-root, .MuiIconButton-root, .MuiButton-root,
+.MuiListItemButton-root, .MuiTableContainer-root, .MuiDataGrid-root,
+.MuiSelect-root, .MuiMenuItem-root, .MuiCheckbox-root, .MuiRadio-root,
+.MuiSwitch-root, .MuiTabs-root, .MuiTab-root, .MuiAccordion-root,
+.MuiAccordionSummary-root, .MuiAccordionDetails-root {
   -webkit-app-region: no-drag !important;
 }
 
 /* Ensure scrollable areas are not draggable */
-.MuiTableContainer-root,
-.MuiDataGrid-root,
-[role='grid'],
-[role='listbox'],
-[role='list'],
-.MuiList-root,
-.MuiMenu-root,
-.MuiPopover-root {
+.MuiTableContainer-root, .MuiDataGrid-root,
+[role="grid"], [role="listbox"], [role="list"],
+.MuiList-root, .MuiMenu-root, .MuiPopover-root {
   -webkit-app-region: no-drag !important;
 }
+
 
 /**
  * Give the library/playlist table proper padding on left and right
