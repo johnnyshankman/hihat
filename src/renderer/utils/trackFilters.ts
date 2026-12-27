@@ -1,10 +1,26 @@
 import type { Track } from '../../types/dbTypes';
+import { UNKNOWN_ARTIST } from '../../types/trackDefaults';
 
 export interface TrackFilters {
   /** Browser panel selection; null shows everything. */
   artist?: string | null;
   album?: string | null;
   search?: string;
+}
+
+/** Whether a song matches a search, ignoring case. */
+export function matchesSearch(
+  track: Pick<Track, 'title' | 'artist' | 'album' | 'albumArtist' | 'genre'>,
+  search: string,
+): boolean {
+  const term = search.toLowerCase();
+  return [
+    track.title,
+    track.artist,
+    track.album,
+    track.albumArtist,
+    track.genre,
+  ].some((value) => value?.toLowerCase().includes(term));
 }
 
 /**
@@ -16,19 +32,11 @@ export function filterTracks(
   { artist, album, search }: TrackFilters,
 ): Track[] {
   if (!artist && !album && !search) return tracks;
-  const term = search?.toLowerCase();
   return tracks.filter(
     (track) =>
       (!artist ||
-        (track.albumArtist || track.artist || 'Unknown Artist') === artist) &&
+        (track.albumArtist || track.artist || UNKNOWN_ARTIST) === artist) &&
       (!album || (track.album || 'Unknown Album') === album) &&
-      (!term ||
-        [
-          track.title,
-          track.artist,
-          track.album,
-          track.albumArtist,
-          track.genre,
-        ].some((value) => value?.toLowerCase().includes(term))),
+      (!search || matchesSearch(track, search)),
   );
 }

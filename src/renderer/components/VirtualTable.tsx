@@ -21,21 +21,12 @@ import Checkbox from '@mui/material/Checkbox';
 import ListItemText from '@mui/material/ListItemText';
 import { STATIC_ROW_HEIGHT, type TableData } from '../utils/tableConfig';
 import startTrackDrag from '../utils/trackDrag';
+import { matchesSearch } from '../utils/trackFilters';
 import useTableThemeVars from '../styles/useTableThemeVars';
 import '../styles/virtualTable.css';
 
-// Case-insensitive "contains" filter across title, artist, album, genre
-const globalFilterFn: FilterFn<TableData> = (row, _columnId, filterValue) => {
-  const search = String(filterValue).toLowerCase();
-  const { title, artist, album, genre, albumArtist } = row.original;
-  return (
-    title.toLowerCase().includes(search) ||
-    artist.toLowerCase().includes(search) ||
-    album.toLowerCase().includes(search) ||
-    genre.toLowerCase().includes(search) ||
-    albumArtist.toLowerCase().includes(search)
-  );
-};
+const globalFilterFn: FilterFn<TableData> = (row, _columnId, filterValue) =>
+  matchesSearch(row.original, String(filterValue));
 
 interface VirtualTableProps {
   browserPanel?: React.ReactNode;

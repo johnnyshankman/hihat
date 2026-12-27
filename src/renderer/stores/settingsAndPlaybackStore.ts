@@ -19,6 +19,7 @@ import {
   updateMediaSession,
 } from '../utils/trackSelectionUtils';
 import { playbackTracker, updatePlayCount } from '../utils/playbackTracker';
+import { filterTracks } from '../utils/trackFilters';
 import {
   clearPlayerQueue,
   preloadNextInQueue,
@@ -606,20 +607,10 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             let totalAvailableTracks = 0;
 
             if (state.playbackSource === 'library') {
-              let filtered = library;
-              if (artistFilter) {
-                filtered = filtered.filter(
-                  (t) =>
-                    (t.albumArtist || t.artist || 'Unknown Artist') ===
-                    artistFilter,
-                );
-              }
-              if (albumFilter) {
-                filtered = filtered.filter(
-                  (t) => (t.album || 'Unknown Album') === albumFilter,
-                );
-              }
-              totalAvailableTracks = filtered.length;
+              totalAvailableTracks = filterTracks(library, {
+                artist: artistFilter,
+                album: albumFilter,
+              }).length;
             } else if (state.playbackSource === 'playlist') {
               const playlist = playlists.find(
                 (p) => p.id === state.playbackSourcePlaylistId,
@@ -1429,20 +1420,10 @@ const useSettingsAndPlaybackStore = create<SettingsAndPlaybackStore>(
             let totalAvailableTracks = 0;
 
             if (state.playbackSource === 'library') {
-              let filtered = library;
-              if (artistFilter) {
-                filtered = filtered.filter(
-                  (t) =>
-                    (t.albumArtist || t.artist || 'Unknown Artist') ===
-                    artistFilter,
-                );
-              }
-              if (albumFilter) {
-                filtered = filtered.filter(
-                  (t) => (t.album || 'Unknown Album') === albumFilter,
-                );
-              }
-              totalAvailableTracks = filtered.length;
+              totalAvailableTracks = filterTracks(library, {
+                artist: artistFilter,
+                album: albumFilter,
+              }).length;
             } else if (state.playbackSource === 'playlist') {
               const playlist = playlists.find(
                 (p) => p.id === state.playbackSourcePlaylistId,
