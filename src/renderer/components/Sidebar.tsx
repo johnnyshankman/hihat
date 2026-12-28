@@ -330,15 +330,17 @@ export default function Sidebar() {
         >
           {/*
             Window chrome row: traffic lights + settings/sidebar toggle.
-            Its 20px inset matches the section headers and row icons below
-            (list 8px + row 12px), so everything shares one left edge.
+            Left: 20px, matching the section headers and row icons below
+            (list 8px + row 12px). Right: 8px, matching the right edge of
+            the selected row's highlight, as does the add-playlist icon.
           */}
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              px: 2.5,
+              pl: 2.5,
+              pr: 1,
               py: 0.5,
               WebkitAppRegion: 'drag',
               height: '44px',
@@ -367,7 +369,7 @@ export default function Sidebar() {
                   sx={{
                     ...mutedIconButtonSx,
                     // Cancels the icon's built-in margin, so its visible
-                    // edge lines up with the add-playlist icon below.
+                    // edge lines up with the highlight below.
                     mr: '-2px',
                     padding: 0,
                   }}
@@ -451,7 +453,7 @@ export default function Sidebar() {
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  px: 1.5,
+                  pl: 1.5,
                   py: 0.5,
                   WebkitAppRegion: 'no-drag',
                 }}
@@ -480,7 +482,7 @@ export default function Sidebar() {
                       ...mutedIconButtonSx,
                       p: 0,
                       // Cancels the icon's built-in margin (see above).
-                      mr: '-4px',
+                      mr: '-3px',
                       WebkitAppRegion: 'no-drag',
                     }}
                   >
