@@ -246,6 +246,28 @@ The final `npm install` is just a sanity check that both `package.json` / `packa
 
 This pairs directly with the rebuild rule above: because e2e runs against the compiled bundle, screenshot verification must be preceded by `npm run build`. The full loop is: edit → `npm run build` → run (or write) a spec that drives the UI and calls `TestHelpers.takeScreenshot` → Read the screenshot file → iterate.
 
+### README screenshots
+
+The README images live in `screenshots/`. When the UI changes, retake them to match the existing image as closely as possible: same file name, size, songs, playing track and position. Look at the old image first and copy its scene.
+
+**Use real songs, but never the real library file.** The old images show the maintainer's main library, not the small dev one (`hihat-dev`).
+
+1. `npm run build`, so the shot shows current code.
+2. Copy `~/Library/Application Support/hihat/library.db` to a temporary folder outside the repo. Playing songs writes play counts, so never launch against the original.
+3. In the copy's `settings` row, set the columns, widths, sort, `sidebarWidth` (200) and `libraryViewMode` to match the old image. Remove playlists that aren't in the old image: they're personal, and the README is public.
+4. Launch `release/app` with a throwaway Playwright script (`_electron.launch`), not a committed spec:
+   - env: `NODE_ENV=test`, `TEST_MODE=true`, `TEST_VISIBLE=true`, `TEST_DB_PATH=<the copy>`
+   - arg: `--user-data-dir=<temporary folder>`, so it doesn't share the installed app's profile
+5. Set the window to 1053x665. Start the song from the full list (starting it from search results greys out Next), seek, pause, scroll to match, and move the mouse away so nothing is highlighted.
+6. Capture with `page.screenshot()`. It has no window frame, so put it inside the old image's frame:
+   - The main window images are 1165x777, with the window at (56, 38).
+   - Replace only the pixels inside the window's 1px edge. Keep the old edge, rounded corners, shadow and transparency.
+   - Convert the capture from sRGB to the old image's embedded color profile, and save with that profile.
+   - `screencapture -l<window id>` would capture the frame directly, but only works if the terminal has Screen Recording permission.
+7. Read the final image and compare it with the old one. Then delete the library copy and temporary profile.
+
+Some images differ in size or have no profile (e.g. the Settings ones are 2272x1680), so measure the old file first. Include before/after images in the PR.
+
 ## Important Conventions
 
 1. **Never use `console.log`** — use `console.error` for errors, `console.warn` for informational logging
