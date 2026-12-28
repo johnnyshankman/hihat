@@ -6,11 +6,9 @@ import React, {
   useCallback,
   useDeferredValue,
 } from 'react';
-import { Box, Typography, IconButton, Tooltip } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import { keyframes } from '@mui/system';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
-import SearchOffRoundedIcon from '@mui/icons-material/SearchOffRounded';
 import { type SortingState, type Table } from '@tanstack/react-table';
 import { type Virtualizer } from '@tanstack/react-virtual';
 import type { Settings, Track } from '../../types/dbTypes';
@@ -35,10 +33,10 @@ import PlaylistSelectionDialog from './PlaylistSelectionDialog';
 import EditMetadataDialog from './EditMetadataDialog';
 import ConfirmationDialog from './ConfirmationDialog';
 import SidebarToggle from './SidebarToggle';
+import ToolbarActions from './ToolbarActions';
 import Browser from './Browser';
 import SearchBar from './SearchBar';
 import VirtualTable from './VirtualTable';
-import NotificationButton from './NotificationButton';
 import TableSkeleton from './TableSkeleton';
 import LibraryWelcome from './LibraryWelcome';
 import AlbumView, { type AlbumViewHandle } from './AlbumView';
@@ -877,63 +875,10 @@ export default function Library() {
           </Box>
         )}
         <Box sx={{ flexGrow: showSearch ? 0 : 1 }} />
-        <Box
-          sx={{
-            display: 'flex',
-            gap: '6px',
-            alignItems: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <Tooltip title={showSearch ? 'Close search' : 'Search'}>
-            <IconButton
-              aria-label="Show/Hide search"
-              onClick={handleSearchToggle}
-              size="small"
-              sx={{
-                color: showSearch ? 'text.primary' : 'text.secondary',
-                '&:hover': {
-                  color: 'text.primary',
-                },
-                WebkitAppRegion: 'no-drag',
-              }}
-            >
-              {showSearch ? (
-                <SearchOffRoundedIcon sx={{ fontSize: 20 }} />
-              ) : (
-                <SearchRoundedIcon sx={{ fontSize: 20 }} />
-              )}
-            </IconButton>
-          </Tooltip>
-          <Tooltip title={browserOpen ? 'Hide Browser' : 'Show Browser'}>
-            <IconButton
-              aria-controls="browser-panel"
-              aria-expanded={browserOpen}
-              aria-label="Show/Hide browser"
-              data-testid="browser-toggle"
-              onClick={() => setBrowserOpen(!browserOpen)}
-              size="small"
-              sx={{
-                color: browserOpen ? 'text.primary' : 'text.secondary',
-                '&:hover': {
-                  color: 'text.primary',
-                },
-                WebkitAppRegion: 'no-drag',
-              }}
-            >
-              <Box
-                sx={{
-                  display: 'inline-flex',
-                  transform: browserOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: `transform ${duration.fast} ${easing.out}`,
-                }}
-              >
-                <MaterialSymbolIcon fontSize="small" icon="top_panel_open" />
-              </Box>
-            </IconButton>
-          </Tooltip>
-          <NotificationButton />
-        </Box>
+        <ToolbarActions
+          onSearchToggle={handleSearchToggle}
+          showSearch={showSearch}
+        />
       </Box>
     ),
     [
@@ -946,8 +891,6 @@ export default function Library() {
       handleSearchToggle,
       handleDebouncedSearchChange,
       globalFilter,
-      browserOpen,
-      setBrowserOpen,
       isAlbumView,
     ],
   );
