@@ -24,7 +24,6 @@ import {
   VolumeDown,
   VolumeMute,
   MusicNote,
-  OpenInFull,
 } from '@mui/icons-material';
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 
@@ -398,33 +397,6 @@ export default function MiniPlayer() {
             </Box>
           </Tooltip>
         )}
-      </Box>
-
-      {/* The way back to the main window */}
-      <Box
-        sx={{
-          left: 8,
-          padding: '2px',
-          position: 'absolute',
-          top: 8,
-          zIndex: 3,
-        }}
-      >
-        <Tooltip placement="bottom" title="Back to library">
-          <IconButton
-            aria-label="Back to library"
-            data-testid="back-to-library"
-            onClick={backToLibrary}
-            size="small"
-            sx={{
-              color: 'rgba(255, 255, 255, 0.7)',
-              padding: '4px',
-              WebkitAppRegion: 'no-drag',
-            }}
-          >
-            <OpenInFull sx={{ fontSize: 20 }} />
-          </IconButton>
-        </Tooltip>
       </Box>
 
       {/* Drag indicator and volume control in a single container */}

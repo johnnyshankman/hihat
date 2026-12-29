@@ -103,7 +103,7 @@ Click the **bell button** in the toolbar (at the far right, next to the browser 
 
 Click the album art in the player bar to open the Mini Player — a compact floating window that stays on top of other apps. It displays the album art as a full background with playback controls overlaid at the bottom. All controls work: play/pause, skip, previous, seek, volume, shuffle, and repeat.
 
-To go back to the main window, click the **arrows button** at the top left, press `Escape`, or double-click the artwork.
+To go back to the main window, press `Escape` or double-click the artwork.
 
 ![hihat Mini Player floating window showing album art with playback controls overlay](screenshots/usage-mini-player.png)
 
