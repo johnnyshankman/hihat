@@ -74,5 +74,11 @@ test('a song can be found, played, paused and acted on without a mouse', async (
   await expect(secondSongs).toBeFocused();
   await expect(secondSongs.locator('.vt-row-active')).toHaveCount(1);
 
+  // F6 reaches the player without passing every album, and goes back again.
+  await page.keyboard.press('F6');
+  await expect(page.getByTestId('play-pause-button')).toBeFocused();
+  await page.keyboard.press('Shift+F6');
+  await expect(secondSongs).toBeFocused();
+
   await TestHelpers.closeApp(app);
 });

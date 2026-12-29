@@ -333,6 +333,8 @@ export default function Sidebar() {
       >
         <Paper
           ref={sidebarRef}
+          aria-label="Sidebar"
+          component="nav"
           data-testid="sidebar"
           elevation={0}
           sx={{

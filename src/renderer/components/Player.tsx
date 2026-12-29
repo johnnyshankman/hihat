@@ -492,6 +492,9 @@ export default function Player() {
 
   return (
     <Paper
+      aria-label="Player"
+      component="section"
+      data-testid="player"
       elevation={0}
       sx={{
         backgroundColor: (t) => t.palette.background.paper,
@@ -745,6 +748,7 @@ export default function Player() {
               <span>
                 <IconButton
                   aria-label={paused ? 'Play' : 'Pause'}
+                  data-testid="play-pause-button"
                   disabled={!currentTrack}
                   disableRipple={false}
                   onClick={() => setPaused(!paused)}

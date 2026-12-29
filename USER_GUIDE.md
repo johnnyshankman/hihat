@@ -177,7 +177,7 @@ Click the gear icon in the sidebar to open the Settings drawer:
 | Zoom Out | `Cmd+-` |
 | Toggle Full Screen | `Ctrl+Cmd+F` |
 
-Everything in hihat also works without a mouse. Press `Tab` to move between controls, then use these keys in a list of songs:
+Everything in hihat also works without a mouse. Press `Tab` to move between controls, or `F6` to jump between the sidebar, your music and the player (`Shift+F6` goes the other way). Then use these keys in a list of songs:
 
 | Action | Key |
 |--------|-----|
@@ -189,7 +189,7 @@ Everything in hihat also works without a mouse. Press `Tab` to move between cont
 
 In Albums, `Tab` goes from an album's buttons to its songs, then to the next album. `Up` and `Down` carry on from one album to the next.
 
-`Shift+F10` also opens the menu for a column header. On most Mac keyboards, hold `fn` too.
+`Shift+F10` also opens the menu for a column header. On most Mac keyboards, hold `fn` too for `F6` and `F10`.
 
 hihat also responds to **media keys** on your keyboard and **Bluetooth headphones**, and integrates with the **macOS Now Playing** widget for play/pause, skip, and previous controls.
 

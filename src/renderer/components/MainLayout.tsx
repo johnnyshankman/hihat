@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { styled } from '@mui/material/styles';
 import { Box, Drawer, CssBaseline, GlobalStyles } from '@mui/material';
 import { useLibraryStore, useUIStore } from '../stores';
+import useAreaKeys from '../hooks/useAreaKeys';
 import { useLibraryReady } from '../queries';
 import Sidebar from './Sidebar';
 import MainContent from './MainContent';
@@ -49,6 +50,7 @@ export default function MainLayout() {
   // No loading splash: the shell renders immediately and the track table
   // shows a skeleton until the library queries resolve (see Library).
   const { isError, error } = useLibraryReady();
+  useAreaKeys();
   const showNotification = useUIStore((state) => state.showNotification);
 
   // Surface a query error as a toast once. The query layer stays in
@@ -151,7 +153,7 @@ export default function MainLayout() {
         />
         <Sidebar />
         <SidebarResizeHandle />
-        <Main open={sidebarOpen}>
+        <Main aria-label="Music" open={sidebarOpen}>
           <MainContent />
         </Main>
       </Box>

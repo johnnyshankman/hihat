@@ -117,6 +117,7 @@ e2e/                        # Playwright E2E tests
 - **The focus ring** comes from `focusRing` in `materialTheme.ts` and covers every MUI control. Don't remove an outline without drawing another one.
 - **Icon buttons need an `aria-label`** (a string `Tooltip` title also counts). Icons themselves are hidden from screen readers.
 - **When a control disappears with focus on it** (closing search, the sidebar, a notification), move focus with `focusByTestId`.
+- **F6 / Shift+F6** move between the sidebar, the music and the player (`useAreaKeys`), each a labeled landmark. A long list must never be the only way to reach something.
 - **Space** plays and pauses through `usePlayPauseKey`, not a menu accelerator, which would also catch spaces typed into text fields.
 - **Motion:** `settings.reduceMotion` or the macOS setting turns off CSS animations (`App.css`). Animation driven by JavaScript must check both itself. Nothing may move while the music is paused.
 
