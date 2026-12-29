@@ -154,8 +154,8 @@ In a playlist, the menu for multiple tracks has **Remove from Playlist** instead
 Click the gear icon in the sidebar to open the Settings drawer:
 
 * **Music Folder** — change where hihat looks for your music. Songs found in both the old and new folders keep their play counts and playlists; songs that aren't in the new folder are removed from hihat. Your music files aren't touched
-* **Add Songs** — copy songs or folders into your music folder. The originals stay where they are. Songs you already have are skipped, unless the new copy is better quality, in which case hihat uses that one and deletes the old file
-* **Rescan** — check your music folder for songs that were added or removed outside hihat. If it finds a better quality copy of a song you already have, it keeps that one and deletes the other file. Songs already in your library aren't read again, so use **Edit Metadata** to change their details
+* **Add Songs** — copy songs or folders into your music folder. The originals stay where they are. Songs you already have are skipped, unless the new copy is better quality, in which case it replaces the old file
+* **Rescan** — check your music folder for songs that were added or removed outside hihat. If it finds a better quality copy of a song you already have, it keeps that one and removes the other file. Songs already in your library aren't read again, so use **Edit Metadata** to change their details
 * **Back Up** — make a copy of your library in any folder or drive you pick. After the first time, only new and changed files are copied. Songs you've removed from your library move to a `.hihat-trash` folder in the backup, which is emptied after your next backup
 * **Dark Theme** — switch between the dark and light themes
 * **Reduce Motion** — turn off animations and scrolling song titles. hihat also does this by itself when Reduce Motion is on in macOS
