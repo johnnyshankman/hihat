@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
 import {
-  Box,
   ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
-  type Theme,
+  SvgIcon,
 } from '@mui/material';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { Apple, Search, Download, Delete, Edit } from '@mui/icons-material';
-import SpotifyIcon from '../assets/spotify.svg';
-import TidalIcon from '../assets/tidal.svg';
+import { ReactComponent as SpotifyIcon } from '../assets/spotify.svg';
+import { ReactComponent as TidalIcon } from '../assets/tidal.svg';
 import {
   useSettingsAndPlaybackStore,
   useUIStore,
@@ -27,12 +26,6 @@ import {
 } from '../queries';
 import ConfirmationDialog from './ConfirmationDialog';
 import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
-
-/** The artwork is black, so it has to be flipped to show in dark theme. */
-const brandIconSx = {
-  filter: (theme: Theme) =>
-    theme.palette.mode === 'dark' ? 'invert(1)' : 'none',
-};
 
 interface TrackContextMenuProps {
   open: boolean;
@@ -346,7 +339,7 @@ export default function TrackContextMenu({
         </MenuItem>
         <MenuItem onClick={handlerFindOnSpotify}>
           <ListItemIcon>
-            <Box alt="" component="img" src={SpotifyIcon} sx={brandIconSx} />
+            <SvgIcon component={SpotifyIcon} fontSize="small" inheritViewBox />
           </ListItemIcon>
           <ListItemText>Find on Spotify</ListItemText>
         </MenuItem>
@@ -358,12 +351,7 @@ export default function TrackContextMenu({
         </MenuItem>
         <MenuItem onClick={handlerFindOnTidal}>
           <ListItemIcon>
-            <Box
-              alt=""
-              component="img"
-              src={TidalIcon}
-              sx={{ ...brandIconSx, height: 20, width: 20 }}
-            />
+            <SvgIcon component={TidalIcon} fontSize="small" inheritViewBox />
           </ListItemIcon>
           <ListItemText>Find on Tidal</ListItemText>
         </MenuItem>
