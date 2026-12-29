@@ -9,6 +9,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 import * as db from './db';
+import { toggleMiniPlayer } from './miniPlayer';
 
 /**
  * Recursively calculates the size of music files in a directory
@@ -212,6 +213,12 @@ const zoomInItems: MenuItemConstructorOptions[] = [
     visible: false,
   },
 ];
+
+const miniPlayerItem: MenuItemConstructorOptions = {
+  label: 'toggle mini player',
+  accelerator: 'CmdOrCtrl+Shift+M',
+  click: toggleMiniPlayer,
+};
 
 export default class MenuBuilder {
   mainWindow: BrowserWindow;
@@ -476,6 +483,8 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
         },
         { label: 'close', accelerator: 'Command+W', selector: 'performClose:' },
         { type: 'separator' },
+        miniPlayerItem,
+        { type: 'separator' },
         { label: 'bring all to front', selector: 'arrangeInFront:' },
       ],
     };
@@ -598,6 +607,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
                 },
                 { type: 'separator' } as any,
                 this.findItem(),
+                miniPlayerItem,
                 {
                   label: 'toggle sidebar',
                   accelerator: 'Ctrl+S',
@@ -624,6 +634,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
                 },
                 { type: 'separator' } as any,
                 this.findItem(),
+                miniPlayerItem,
                 {
                   label: 'toggle sidebar',
                   accelerator: 'CmdOrCtrl+S',
