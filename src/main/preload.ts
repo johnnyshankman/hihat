@@ -544,6 +544,18 @@ const electronHandler = {
         ipcRenderer.removeListener('ui:openSettings', subscription);
       };
     },
+
+    /**
+     * Subscribe to "find" events from the menu / keyboard shortcut.
+     * @returns Unsubscribe.
+     */
+    onFind(callback: () => void): () => void {
+      const subscription = () => callback();
+      ipcRenderer.on('ui:find', subscription);
+      return () => {
+        ipcRenderer.removeListener('ui:find', subscription);
+      };
+    },
   },
 
   // Player command relay (main → renderer for menu/keyboard/miniPlayer
@@ -662,6 +674,12 @@ const electronHandler = {
   // routes miniPlayer commands) because the menu builder uses a separate
   // channel namespace and includes volume up/down which player.* doesn't.
   playback: {
+    onPlayPause(callback: () => void): () => void {
+      const subscription = () => callback();
+      ipcRenderer.on('playback:playPause', subscription);
+      return () =>
+        ipcRenderer.removeListener('playback:playPause', subscription);
+    },
     onNext(callback: () => void): () => void {
       const subscription = () => callback();
       ipcRenderer.on('playback:next', subscription);

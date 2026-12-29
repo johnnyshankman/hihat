@@ -54,7 +54,10 @@ function MaterialSymbolIcon({
     typeof fontSize === 'number' ? fontSize : sizeMap[fontSize];
 
   return (
+    // The icon's name is text to a screen reader ("skip_next"), so hide it.
+    // The button around it needs an aria-label of its own.
     <span
+      aria-hidden="true"
       className="material-symbols-outlined"
       style={{
         fontSize: resolvedFontSize,

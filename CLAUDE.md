@@ -49,7 +49,7 @@ src/
     util.ts                 # Path resolution utilities
   renderer/                 # React renderer process
     components/             # React components (Library, Player, Settings, VirtualTable, etc.)
-    hooks/                  # App-level hooks (useLibraryTaskEvents)
+    hooks/                  # App-level hooks (library task events, list keys, shortcuts)
     queries/                # TanStack Query hooks — server state owner
       client.ts             # QueryClient setup
       keys.ts               # Centralized query key factory
@@ -111,6 +111,15 @@ e2e/                        # Playwright E2E tests
 - Playback order follows the view on screen. `getFilteredAndSortedTrackIds` and `AlbumView` both use `filterTracks` + `groupTracksByAlbum`; keep it that way or Next will disagree with the screen.
 - `AlbumView` is virtualized by album segment. All heights are computed in `utils/albumLayout.ts`, never measured, so if you change the header or row CSS, change the numbers there too.
 - Album edits apply to the whole album, even when a filter hides some of its songs.
+
+### Keyboard and Screen Readers
+- **Song lists** are one Tab stop: the whole table in `VirtualTable`, each album's songs in `AlbumView` (after that album's buttons). The list keeps the focus and names the active row through `aria-activedescendant` (`hooks/useTrackListKeyboard.ts`): rows are virtualized, so a focused row would lose focus when it scrolls away. `Browser` columns work the same way.
+- **The focus ring** comes from `focusRing` in `materialTheme.ts` and covers every MUI control. Don't remove an outline without drawing another one.
+- **Icon buttons need an `aria-label`** (a string `Tooltip` title also counts). Icons themselves are hidden from screen readers.
+- **When a control disappears with focus on it** (closing search, the sidebar, a notification), move focus with `focusByTestId`.
+- **F6 / Shift+F6** move between the sidebar, the music and the player (`useAreaKeys`), each a labeled landmark. A long list must never be the only way to reach something.
+- **Space** plays and pauses through `usePlayPauseKey`, not a menu accelerator, which would also catch spaces typed into text fields.
+- **Motion:** `settings.reduceMotion` or the macOS setting turns off CSS animations (`App.css`). Animation driven by JavaScript must check both itself. Nothing may move while the music is paused.
 
 ### Client State (Zustand 5)
 Zustand stores hold **UI and playback runtime state only**. Server-owned data (tracks, playlists, settings rows) lives in TanStack Query — see the section above.

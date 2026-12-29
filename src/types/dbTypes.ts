@@ -88,6 +88,7 @@ export interface Settings {
   selectedAudioOutputDeviceId: string | null; // Audio output sinkId; null = system default
   sidebarWidth: number | null; // Persisted sidebar width in px; null = default
   libraryViewMode: 'table' | 'albums'; // Main library presentation mode
+  reduceMotion: boolean; // Turn animations off, whatever macOS is set to
 }
 
 /**

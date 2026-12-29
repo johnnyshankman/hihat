@@ -32,6 +32,11 @@ import MultiSelectContextMenu from './MultiSelectContextMenu';
 import PlaylistSelectionDialog from './PlaylistSelectionDialog';
 import EditMetadataDialog from './EditMetadataDialog';
 import ConfirmationDialog from './ConfirmationDialog';
+import useFindShortcut from '../hooks/useFindShortcut';
+import type {
+  MenuTrigger,
+  SelectModifiers,
+} from '../hooks/useTrackListKeyboard';
 import SidebarToggle from './SidebarToggle';
 import ToolbarActions from './ToolbarActions';
 import Browser from './Browser';
@@ -246,7 +251,7 @@ export default function Library() {
     [isAlbumView, tracks, artistFilter, albumFilter, globalFilter],
   );
 
-  const handleContextMenu = (event: React.MouseEvent, trackId: string) => {
+  const handleContextMenu = (event: MenuTrigger, trackId: string) => {
     event.preventDefault();
     setContextMenu({
       mouseX: event.clientX,
@@ -647,6 +652,8 @@ export default function Library() {
     setShowSearch((prev) => !prev);
   }, [showSearch, handleDebouncedSearchChange]);
 
+  useFindShortcut(showSearch, handleSearchToggle);
+
   // Mark table as ready after the next frame so the virtualizer has
   // measured rows for the new sorting/filter/data.
   useEffect(() => {
@@ -667,7 +674,14 @@ export default function Library() {
           (row) => row.original.id,
         );
 
-  const handleTrackClick = (trackId: string, e: React.MouseEvent) => {
+  const handleSelectAll = () =>
+    updateSelection({
+      selectedTracks: Object.fromEntries(
+        getVisibleTrackIds().map((id) => [id, true]),
+      ),
+    });
+
+  const handleTrackClick = (trackId: string, e: SelectModifiers) => {
     const isToggle = (e.metaKey || e.ctrlKey) && !e.shiftKey;
     const isRange = e.shiftKey && !e.metaKey && !e.ctrlKey;
 
@@ -695,21 +709,31 @@ export default function Library() {
 
   const handleTrackDoubleClick = (trackId: string) => {
     handlePlayTrack(trackId);
-    updateSelection({ selectedTracks: { [trackId]: true } });
+    updateSelection({
+      lastClickedId: trackId,
+      selectedTracks: { [trackId]: true },
+    });
   };
 
-  const handleTrackContextMenu = (trackId: string, e: React.MouseEvent) => {
+  const handleTrackContextMenu = (trackId: string, e: MenuTrigger) => {
     if (!selectedTracks[trackId]) {
-      updateSelection({ selectedTracks: { [trackId]: true } });
+      updateSelection({
+        lastClickedId: trackId,
+        selectedTracks: { [trackId]: true },
+      });
     }
     handleContextMenu(e, trackId);
   };
+
+  const selectedTrackIds = Object.keys(selectedTracks);
+  const playingTrackId =
+    playbackSource === 'library' ? currentTrack?.id : undefined;
 
   const getTrackClassName = (trackId: string, index: number) => {
     return getRowClassName(
       trackId,
       currentTrack?.id || undefined,
-      Object.keys(selectedTracks),
+      selectedTrackIds,
       playbackSource || '',
       'library',
       undefined,
@@ -990,11 +1014,14 @@ export default function Library() {
             getTrackClassName={getTrackClassName}
             libraryTracks={tracks}
             onPlay={handleTrackDoubleClick}
+            onSelectAll={handleSelectAll}
             onTrackClick={handleTrackClick}
             onTrackContextMenu={handleTrackContextMenu}
             onTrackDragStart={(trackId) =>
-              handleRowDragStart(trackId, Object.keys(selectedTracks))
+              handleRowDragStart(trackId, selectedTrackIds)
             }
+            playingTrackId={playingTrackId}
+            selectedTrackIds={selectedTrackIds}
             toolbar={toolbarContent}
           />
         ) : (
@@ -1023,8 +1050,10 @@ export default function Library() {
             }
             onRowDoubleClick={(row) => handleTrackDoubleClick(row.original.id)}
             onRowDragStart={handleRowDragStart}
+            onSelectAll={handleSelectAll}
             onSortingChange={handleSortingChange}
-            selectedTrackIds={Object.keys(selectedTracks)}
+            playingTrackId={playingTrackId}
+            selectedTrackIds={selectedTrackIds}
             sorting={sorting}
             tableRef={tableRef}
             toolbar={toolbarContent}

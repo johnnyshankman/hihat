@@ -16,9 +16,19 @@ import {
 } from '@tanstack/react-table';
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import Menu from '@mui/material/Menu';
+import Divider from '@mui/material/Divider';
 import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
 import ListItemText from '@mui/material/ListItemText';
+import VolumeUpIcon from '@mui/icons-material/VolumeUp';
+import useTrackListKeyboard, {
+  scrollRowIntoView,
+  trackRowId,
+  type MenuTrigger,
+  type SelectModifiers,
+} from '../hooks/useTrackListKeyboard';
+import { useSettingsAndPlaybackStore } from '../stores';
+import { isMenuKey } from '../utils/keyboard';
 import { STATIC_ROW_HEIGHT, type TableData } from '../utils/tableConfig';
 import startTrackDrag from '../utils/trackDrag';
 import { matchesSearch } from '../utils/trackFilters';
@@ -41,16 +51,23 @@ interface VirtualTableProps {
   onColumnOrderChange?: (newOrder: string[]) => void;
   onColumnSizingPersist?: (sizing: ColumnSizingState) => void;
   onColumnVisibilityChange: (columnId: string, visible: boolean) => void;
-  onRowClick: (row: Row<TableData>, index: number, e: React.MouseEvent) => void;
+  onRowClick: (
+    row: Row<TableData>,
+    index: number,
+    modifiers: SelectModifiers,
+  ) => void;
   onRowContextMenu: (
     row: Row<TableData>,
     index: number,
-    e: React.MouseEvent,
+    trigger: MenuTrigger,
   ) => void;
   onRowDoubleClick: (row: Row<TableData>, index: number) => void;
   onRowDragStart?: (trackId: string, selectedIds: string[]) => string[];
+  onSelectAll: () => void;
   onSortingChange: OnChangeFn<SortingState>;
-  selectedTrackIds?: string[];
+  /** The current song, if it's playing from this list. */
+  playingTrackId?: string;
+  selectedTrackIds: string[];
   sorting: SortingState;
   tableRef?: React.MutableRefObject<Table<TableData> | null>;
   toolbar: React.ReactNode;
@@ -77,7 +94,9 @@ export default function VirtualTable({
   onRowContextMenu,
   onRowDoubleClick,
   onRowDragStart,
+  onSelectAll,
   onSortingChange,
+  playingTrackId,
   selectedTrackIds,
   sorting,
   tableRef,
@@ -85,7 +104,9 @@ export default function VirtualTable({
   virtualizerRef,
 }: VirtualTableProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const theadRef = useRef<HTMLTableSectionElement>(null);
   const isResizingRef = useRef(false);
+  const paused = useSettingsAndPlaybackStore((state) => state.paused);
 
   // Track container width for filler column
   const [containerWidth, setContainerWidth] = React.useState(0);
@@ -194,6 +215,43 @@ export default function VirtualTable({
 
   const virtualItems = virtualizer.getVirtualItems();
 
+  // useMemo: O(n) over every song.
+  const trackIds = React.useMemo(
+    () => rows.map((row) => row.original.id),
+    [rows],
+  );
+  const selectedIdSet = new Set(selectedTrackIds);
+  const { activateTrack, activeId, handleFocus, handleKeyDown } =
+    useTrackListKeyboard({
+      containerRef: scrollContainerRef,
+      onOpenMenu: (trackId, trigger) => {
+        const index = trackIds.indexOf(trackId);
+        onRowContextMenu(rows[index], index, trigger);
+      },
+      onPlay: (trackId) => {
+        const index = trackIds.indexOf(trackId);
+        onRowDoubleClick(rows[index], index);
+      },
+      onSelect: (trackId, modifiers) => {
+        const index = trackIds.indexOf(trackId);
+        onRowClick(rows[index], index, modifiers);
+      },
+      onSelectAll,
+      revealTrack: (trackId) => {
+        if (!scrollContainerRef.current) return;
+        scrollRowIntoView(
+          scrollContainerRef.current,
+          trackIds.indexOf(trackId) * STATIC_ROW_HEIGHT,
+          theadRef.current?.offsetHeight,
+        );
+      },
+      selectedTrackIds: selectedIdSet,
+      trackIds,
+    });
+  const isActiveRendered = virtualItems.some(
+    ({ index }) => trackIds[index] === activeId,
+  );
+
   // Compute top/bottom spacer heights for virtualization
   const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0;
   const paddingBottom =
@@ -206,11 +264,13 @@ export default function VirtualTable({
   const [dropTargetId, setDropTargetId] = React.useState<string | null>(null);
   const isDraggingRef = useRef(false);
 
-  // Header right-click context menu for column visibility
+  // Header right-click menu, and the column it was opened on
   const [headerMenuPos, setHeaderMenuPos] = React.useState<{
     top: number;
     left: number;
   } | null>(null);
+  // Outlives the menu, so its text doesn't change while it animates out.
+  const [headerMenuColumnId, setHeaderMenuColumnId] = React.useState('');
 
   // Header sort handler
   const handleHeaderClick = useCallback(
@@ -228,15 +288,26 @@ export default function VirtualTable({
     [sorting, onSortingChange],
   );
 
-  // Header right-click handler for column visibility menu
-  const handleHeaderContextMenu = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setHeaderMenuPos({ top: e.clientY, left: e.clientX });
-  }, []);
+  const openHeaderMenu = (columnId: string, top: number, left: number) => {
+    setHeaderMenuColumnId(columnId);
+    setHeaderMenuPos({ top, left });
+  };
 
   const handleCloseHeaderMenu = useCallback(() => {
     setHeaderMenuPos(null);
   }, []);
+
+  /** Put a column where another one is now, moving that one along. */
+  const moveColumn = (columnId: string, targetId: string) => {
+    if (columnId === targetId || !onColumnOrderChange) return;
+    // Not `columnOrder`: an order saved before a column existed doesn't
+    // include it.
+    const newOrder = table.getAllLeafColumns().map((c) => c.id);
+    const fromIndex = newOrder.indexOf(columnId);
+    const toIndex = newOrder.indexOf(targetId);
+    newOrder.splice(toIndex, 0, newOrder.splice(fromIndex, 1)[0]);
+    onColumnOrderChange(newOrder);
+  };
 
   // Columns available for visibility toggling (exclude trackNumber)
   const hideableColumns = React.useMemo(
@@ -263,14 +334,29 @@ export default function VirtualTable({
   const fillerWidth = Math.max(0, containerWidth - totalColumnWidth);
 
   // Number of visible columns (for spacer colSpan)
-  const visibleColumnCount = table.getVisibleFlatColumns().length;
+  const visibleColumns = table.getVisibleLeafColumns();
+  const visibleColumnCount = visibleColumns.length;
+
+  // The column with the speaker icon that marks the current song.
+  const markerColumnId = (
+    visibleColumns.find((c) => c.id === 'title') ?? visibleColumns[0]
+  )?.id;
+
+  // Neighbors of the column whose header menu is open
+  const headerMenuIndex = visibleColumns.findIndex(
+    (c) => c.id === headerMenuColumnId,
+  );
+  const headerMenuColumn = visibleColumns[headerMenuIndex];
+  const columnToLeft = visibleColumns[headerMenuIndex - 1];
+  const columnToRight =
+    headerMenuIndex === -1 ? undefined : visibleColumns[headerMenuIndex + 1];
   const totalColSpan = visibleColumnCount + (fillerWidth > 0 ? 1 : 0);
 
   // Row drag-and-drop (constant for all rows)
   const isDraggable = !!onRowDragStart;
 
   return (
-    <div className="vt-paper">
+    <div className={`vt-paper${paused ? ' vt-music-paused' : ''}`}>
       <div className="vt-toolbar">{toolbar}</div>
       {browserPanel}
       <div
@@ -280,12 +366,22 @@ export default function VirtualTable({
       >
         {rows.length > 0 ? (
           <table
+            aria-activedescendant={
+              activeId && isActiveRendered ? trackRowId(activeId) : undefined
+            }
+            aria-label="Songs"
+            aria-multiselectable
+            aria-rowcount={rows.length + 1}
             className={`vt-table${mountedEmptyRef.current ? ' vt-table-enter' : ''}`}
+            onFocus={(e) => handleFocus(e)}
+            onKeyDown={handleKeyDown}
+            role="grid"
             style={{ width: Math.max(totalColumnWidth + fillerWidth, 100) }}
+            tabIndex={0}
           >
-            <thead className="vt-thead">
+            <thead ref={theadRef} className="vt-thead">
               {headerGroups.map((headerGroup) => (
-                <tr key={headerGroup.id}>
+                <tr key={headerGroup.id} aria-rowindex={1}>
                   {headerGroup.headers.map((header) => {
                     const sortDir = header.column.getIsSorted();
                     const isDragging = dragColumnId === header.column.id;
@@ -302,7 +398,14 @@ export default function VirtualTable({
                         className={`vt-th${sortDir ? ' vt-th-sorted' : ''}${isDragging ? ' vt-th-dragging' : ''}${isDropTarget ? ' vt-th-drop-target' : ''}`}
                         draggable
                         onClick={() => handleHeaderClick(header.column.id)}
-                        onContextMenu={handleHeaderContextMenu}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          openHeaderMenu(
+                            header.column.id,
+                            e.clientY,
+                            e.clientX,
+                          );
+                        }}
                         onDragEnd={() => {
                           isDraggingRef.current = false;
                           setDragColumnId(null);
@@ -327,41 +430,40 @@ export default function VirtualTable({
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
-                          if (
-                            dragColumnId &&
-                            dragColumnId !== header.column.id &&
-                            onColumnOrderChange
-                          ) {
-                            // Not `columnOrder`: an order saved before a
-                            // column existed doesn't include it.
-                            const newOrder = table
-                              .getAllLeafColumns()
-                              .map((c) => c.id);
-                            const fromIndex = newOrder.indexOf(dragColumnId);
-                            const toIndex = newOrder.indexOf(header.column.id);
-                            newOrder.splice(
-                              toIndex,
-                              0,
-                              newOrder.splice(fromIndex, 1)[0],
-                            );
-                            onColumnOrderChange(newOrder);
+                          if (dragColumnId) {
+                            moveColumn(dragColumnId, header.column.id);
                           }
                           setDragColumnId(null);
                           setDropTargetId(null);
                         }}
                         style={{ width: header.getSize() }}
                       >
-                        <span className="vt-th-content">
+                        {/* For the keyboard and screen readers. The mouse
+                            goes through to the header, which can be dragged. */}
+                        <button
+                          className="vt-th-content"
+                          onKeyDown={(e) => {
+                            if (!isMenuKey(e)) return;
+                            e.preventDefault();
+                            const { bottom, left } =
+                              e.currentTarget.getBoundingClientRect();
+                            openHeaderMenu(header.column.id, bottom, left);
+                          }}
+                          type="button"
+                        >
                           {flexRender(
                             header.column.columnDef.header,
                             header.getContext(),
                           )}
                           {sortDir && (
-                            <span className="vt-sort-indicator">
+                            <span
+                              aria-hidden="true"
+                              className="vt-sort-indicator"
+                            >
                               {sortDir === 'asc' ? '▲' : '▼'}
                             </span>
                           )}
-                        </span>
+                        </button>
                         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
                         <div
                           className="hihat-resize-handle vt-th-resize-handle"
@@ -411,16 +513,26 @@ export default function VirtualTable({
               )}
               {virtualItems.map((virtualRow) => {
                 const row = rows[virtualRow.index];
+                const isPlaying = row.original.id === playingTrackId;
+                const isActive = row.original.id === activeId;
                 return (
                   <tr
                     key={row.id}
-                    className={getRowClassName(row, virtualRow.index)}
+                    aria-current={isPlaying || undefined}
+                    aria-rowindex={virtualRow.index + 2}
+                    aria-selected={selectedIdSet.has(row.original.id)}
+                    className={`${getRowClassName(row, virtualRow.index)}${isActive ? ' vt-row-active' : ''}`}
                     data-track-id={row.original.id}
                     draggable={isDraggable || undefined}
-                    onClick={(e) => onRowClick(row, virtualRow.index, e)}
-                    onContextMenu={(e) =>
-                      onRowContextMenu(row, virtualRow.index, e)
-                    }
+                    id={trackRowId(row.original.id)}
+                    onClick={(e) => {
+                      activateTrack(row.original.id);
+                      onRowClick(row, virtualRow.index, e);
+                    }}
+                    onContextMenu={(e) => {
+                      activateTrack(row.original.id);
+                      onRowContextMenu(row, virtualRow.index, e);
+                    }}
                     onDoubleClick={() =>
                       onRowDoubleClick(row, virtualRow.index)
                     }
@@ -429,7 +541,7 @@ export default function VirtualTable({
                         ? (e) => {
                             const ids = onRowDragStart!(
                               row.original.id,
-                              selectedTrackIds || [],
+                              selectedTrackIds,
                             );
                             startTrackDrag(e, ids, row.original.title);
                           }
@@ -442,6 +554,9 @@ export default function VirtualTable({
                         className="vt-td"
                         style={{ width: cell.column.getSize() }}
                       >
+                        {isPlaying && cell.column.id === markerColumnId && (
+                          <VolumeUpIcon className="vt-playing-icon" />
+                        )}
                         {flexRender(
                           cell.column.columnDef.cell,
                           cell.getContext(),
@@ -486,7 +601,42 @@ export default function VirtualTable({
         anchorReference="anchorPosition"
         onClose={handleCloseHeaderMenu}
         open={headerMenuPos !== null}
+        slotProps={{
+          list: {
+            'aria-label': `${headerMenuColumn?.columnDef.header} column`,
+          },
+        }}
       >
+        <MenuItem
+          dense
+          disabled={!columnToLeft}
+          onClick={() => {
+            moveColumn(headerMenuColumnId, columnToLeft.id);
+            handleCloseHeaderMenu();
+          }}
+        >
+          Move Left
+        </MenuItem>
+        <MenuItem
+          dense
+          disabled={!columnToRight}
+          onClick={() => {
+            if (columnToRight) moveColumn(headerMenuColumnId, columnToRight.id);
+            handleCloseHeaderMenu();
+          }}
+        >
+          Move Right
+        </MenuItem>
+        <MenuItem
+          dense
+          onClick={() => {
+            headerMenuColumn?.resetSize();
+            handleCloseHeaderMenu();
+          }}
+        >
+          Reset Width
+        </MenuItem>
+        <Divider />
         {hideableColumns.map((col) => {
           const id =
             (col as { accessorKey?: string }).accessorKey ||

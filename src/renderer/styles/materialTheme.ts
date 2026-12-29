@@ -5,7 +5,7 @@
  * It provides consistent styling across the application and supports theme switching.
  */
 
-import { createTheme, ThemeOptions } from '@mui/material/styles';
+import { createTheme, type Theme, ThemeOptions } from '@mui/material/styles';
 import { hoverTransition } from './motion';
 
 declare module '@mui/material/styles' {
@@ -24,6 +24,17 @@ declare module '@mui/material/styles' {
     sheetGroup?: string;
   }
 }
+
+/**
+ * The ring around whatever has keyboard focus. It never shows on a mouse
+ * click. Rows that fill their container draw it inside, where it isn't cut off.
+ */
+const focusRing = (theme: Theme, outlineOffset = 2) => ({
+  '&.Mui-focusVisible': {
+    outline: `2px solid ${theme.palette.text.primary}`,
+    outlineOffset,
+  },
+});
 
 /** Replaces MUI's own hover timing with the app's. */
 const hoverTiming = (...properties: string[]) => ({
@@ -69,9 +80,25 @@ const baseThemeOptions: ThemeOptions = {
     borderRadius: 4,
   },
   components: {
+    MuiButtonBase: {
+      styleOverrides: {
+        root: ({ theme }) => focusRing(theme),
+      },
+    },
     MuiButton: {
       styleOverrides: {
         root: {
+          variants: [
+            {
+              // White on MUI's own dark theme red is only 3.7:1.
+              props: { color: 'error', variant: 'contained' },
+              style: {
+                backgroundColor: '#d32f2f',
+                color: '#fff',
+                '&:hover': { backgroundColor: '#b71c1c' },
+              },
+            },
+          ],
           textTransform: 'none',
           ...hoverTiming(
             'background-color',
@@ -89,16 +116,31 @@ const baseThemeOptions: ThemeOptions = {
       styleOverrides: {
         root: {
           backgroundColor: 'transparent',
-          '&:hover, &.Mui-focusVisible': {
+          transition: hoverTransition.leave('background-color'),
+          '&:hover': {
             backgroundColor: 'transparent',
+            transition: hoverTransition.enter('background-color'),
           },
-          ...hoverTiming('background-color'),
         },
       },
     },
     MuiListItemButton: {
       styleOverrides: {
-        root: hoverTiming('background-color'),
+        root: ({ theme }) => ({
+          ...hoverTiming('background-color'),
+          ...focusRing(theme, -2),
+        }),
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: ({ theme }) => focusRing(theme, -2),
+      },
+    },
+    MuiSwitch: {
+      styleOverrides: {
+        // Settings rings the whole switch, not just its thumb.
+        switchBase: { '&.Mui-focusVisible': { outline: 'none' } },
       },
     },
     MuiSlider: {
@@ -109,7 +151,10 @@ const baseThemeOptions: ThemeOptions = {
           const travel = theme.transitions.create(['left', 'bottom'], {
             duration: theme.transitions.duration.shortest,
           });
+          const ring = focusRing(theme)['&.Mui-focusVisible'];
           return {
+            // The ring stands in for MUI's faint halo.
+            '&.Mui-focusVisible': { ...ring, boxShadow: 'none' },
             transition: `${hoverTransition.leave('box-shadow')}, ${travel}`,
             '&:hover': {
               transition: `${hoverTransition.enter('box-shadow')}, ${travel}`,

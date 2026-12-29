@@ -21,8 +21,15 @@ import EditIcon from '@mui/icons-material/Edit';
 import ImageIcon from '@mui/icons-material/Image';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import VolumeUpIcon from '@mui/icons-material/VolumeUp';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import type { Track } from '../../types/dbTypes';
+import useTrackListKeyboard, {
+  scrollRowIntoView,
+  trackRowId,
+  type MenuTrigger,
+  type SelectModifiers,
+} from '../hooks/useTrackListKeyboard';
 import { useAlbumArt, useSetAlbumArt } from '../queries';
 import {
   useLibraryStore,
@@ -45,6 +52,7 @@ import {
   type AlbumLayout,
   type AlbumSegment,
 } from '../utils/albumLayout';
+import { STATIC_ROW_HEIGHT } from '../utils/tableConfig';
 import { formatDuration, formatRuntime } from '../utils/formatters';
 import startTrackDrag from '../utils/trackDrag';
 import AlbumMetadataDialog from './AlbumMetadataDialog';
@@ -176,11 +184,15 @@ interface AlbumViewProps {
   /** The whole library, so editing an album reaches songs a filter hides. */
   libraryTracks: Track[];
   onPlay: (trackId: string) => void;
-  onTrackClick: (trackId: string, e: React.MouseEvent) => void;
-  onTrackContextMenu: (trackId: string, e: React.MouseEvent) => void;
+  onSelectAll: () => void;
+  onTrackClick: (trackId: string, modifiers: SelectModifiers) => void;
+  onTrackContextMenu: (trackId: string, trigger: MenuTrigger) => void;
   /** Returns the ids to drag: the whole selection if the track is in it. */
   onTrackDragStart: (trackId: string) => string[];
+  /** The current song, if it's playing from this list. */
+  playingTrackId?: string;
   ref: React.Ref<AlbumViewHandle>;
+  selectedTrackIds: string[];
   toolbar: React.ReactNode;
 }
 
@@ -191,14 +203,18 @@ export default function AlbumView({
   getTrackClassName,
   libraryTracks,
   onPlay,
+  onSelectAll,
   onTrackClick,
   onTrackContextMenu,
   onTrackDragStart,
+  playingTrackId,
   ref,
+  selectedTrackIds,
   toolbar,
 }: AlbumViewProps) {
   useTableThemeVars();
   const containerRef = useRef<HTMLDivElement>(null);
+  const paused = useSettingsAndPlaybackStore((state) => state.paused);
   const setAlbumArt = useSetAlbumArt();
   const taskRunning = useLibraryTaskStore(selectTaskRunning);
 
@@ -235,26 +251,42 @@ export default function AlbumView({
     // Artwork loads when its album mounts, so this is also how far ahead
     // covers are ready before they scroll into view.
     overscan: 10,
+    // Also keep the album with the focus, or scrolling would lose it.
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      const focused = containerRef.current
+        ?.querySelector(':focus')
+        ?.closest<HTMLElement>('[data-segment]')?.dataset.segment;
+      if (!focused) return indexes;
+      const index = Number(focused);
+      return index >= range.count || indexes.includes(index)
+        ? indexes
+        : [...indexes, index].sort((x, y) => x - y);
+    },
   });
 
-  const scrollToTrack = (trackId: string) => {
-    const container = containerRef.current;
-    if (!container) return;
+  /** Where a song's row starts in the scrolled content, or null if absent. */
+  const trackTop = (trackId: string): number | null => {
     const rowOf = ({ rows }: AlbumSegment) =>
       rows.findIndex((r) => r.kind === 'track' && r.track.id === trackId);
     const index = segments.findIndex((s) => rowOf(s) !== -1);
-    if (index === -1) return;
+    if (index === -1) return null;
     const segment = segments[index];
-    const row = rowOf(segment);
-    const rowTop = segment.rows
-      .slice(0, row)
+    return segment.rows
+      .slice(0, rowOf(segment))
       .reduce(
         (top, r) => top + rowHeight(r),
         virtualizer.measurementsCache[index].start +
           segmentRowsTop(segment, layout),
       );
+  };
+
+  const scrollToTrack = (trackId: string) => {
+    const container = containerRef.current;
+    const top = trackTop(trackId);
+    if (!container || top === null) return;
     container.scrollTop =
-      rowTop + rowHeight(segment.rows[row]) / 2 - container.clientHeight / 2;
+      top + STATIC_ROW_HEIGHT / 2 - container.clientHeight / 2;
   };
   useImperativeHandle(ref, () => ({ scrollToTrack }));
 
@@ -298,6 +330,40 @@ export default function AlbumView({
     [],
   );
 
+  // useMemo: O(n) over every song.
+  const trackIds = useMemo(
+    () => albums.flatMap((album) => album.tracks.map((track) => track.id)),
+    [albums],
+  );
+  const selectedIdSet = new Set(selectedTrackIds);
+  const virtualItems = virtualizer.getVirtualItems();
+  const { activateTrack, activeId, handleFocus, handleKeyDown } =
+    useTrackListKeyboard({
+      containerRef,
+      onOpenMenu: onTrackContextMenu,
+      onPlay,
+      onSelect: onTrackClick,
+      onSelectAll,
+      revealTrack: (trackId) => {
+        const top = trackTop(trackId);
+        if (!containerRef.current || top === null) return;
+        scrollRowIntoView(containerRef.current, top);
+      },
+      selectedTrackIds: selectedIdSet,
+      trackIds,
+    });
+  const hasActive = ({ rows }: AlbumSegment) =>
+    rows.some((row) => row.kind === 'track' && row.track.id === activeId);
+  // A long album is several grids but one Tab stop: the one with the active
+  // song, else the first.
+  const tabStops = new Map<string, number>();
+  virtualItems.forEach(({ index }) => {
+    const { key } = segments[index].album;
+    if (!tabStops.has(key) || hasActive(segments[index])) {
+      tabStops.set(key, index);
+    }
+  });
+
   const openMenu = (album: AlbumGroup, e: React.MouseEvent) => {
     e.preventDefault();
     // A search or browser filter may be hiding some of the album's songs.
@@ -318,18 +384,21 @@ export default function AlbumView({
 
   const changeArtwork = async (action: 'choose' | 'remove') => {
     if (!target) return;
-    const trackIds = target.tracks.map((t) => t.id);
+    const targetIds = target.tracks.map((t) => t.id);
     try {
-      const result = await setAlbumArt.mutateAsync({ action, trackIds });
+      const result = await setAlbumArt.mutateAsync({
+        action,
+        trackIds: targetIds,
+      });
       if (result.canceled) return;
-      useSettingsAndPlaybackStore.getState().refreshCurrentTrack(trackIds);
+      useSettingsAndPlaybackStore.getState().refreshCurrentTrack(targetIds);
       const failed = result.failures.length;
       useUIStore
         .getState()
         .showNotification(
           failed === 0
             ? `Artwork ${action === 'remove' ? 'removed' : 'updated'}`
-            : `Artwork couldn’t be changed in ${failed} of ${trackIds.length} files`,
+            : `Artwork couldn’t be changed in ${failed} of ${targetIds.length} files`,
           failed === 0 ? 'success' : 'warning',
         );
     } catch {
@@ -338,7 +407,7 @@ export default function AlbumView({
   };
 
   return (
-    <div className="vt-paper">
+    <div className={`vt-paper${paused ? ' vt-music-paused' : ''}`}>
       <div className="vt-toolbar">{toolbar}</div>
       {browserPanel}
       <div ref={containerRef} className="vt-container" data-testid="album-view">
@@ -349,14 +418,17 @@ export default function AlbumView({
             className="album-list"
             style={{ height: virtualizer.getTotalSize() }}
           >
-            {virtualizer.getVirtualItems().map((item) => {
+            {virtualItems.map((item) => {
               const segment = segments[item.index];
               const { album, rows } = segment;
               const isAlbumStart = segment.part === 0;
               return (
                 <div
                   key={item.key}
+                  aria-label={album.album}
                   className={`album-segment${isAlbumStart && item.index > 0 ? ' album-segment-divided' : ''}`}
+                  data-segment={item.index}
+                  role="group"
                   style={{
                     height: item.size,
                     transform: `translateY(${item.start}px)`,
@@ -378,36 +450,67 @@ export default function AlbumView({
                     </>
                   )}
                   <div
+                    aria-activedescendant={
+                      activeId && hasActive(segment)
+                        ? trackRowId(activeId)
+                        : undefined
+                    }
+                    aria-label={`Songs on ${album.album}`}
+                    aria-multiselectable
                     className="album-tracks"
+                    onFocus={(e) =>
+                      handleFocus(
+                        e,
+                        rows.flatMap((row) =>
+                          row.kind === 'track' ? [row.track.id] : [],
+                        ),
+                      )
+                    }
+                    onKeyDown={handleKeyDown}
+                    role="grid"
                     style={{
                       left: layout.stacked ? 0 : layout.artSize + ART_GAP - 8,
                       top: segmentRowsTop(segment, layout),
                     }}
+                    tabIndex={tabStops.get(album.key) === item.index ? 0 : -1}
                   >
                     {rows.map((row) => {
                       if (row.kind === 'disc') {
                         return (
-                          <h4
-                            key={`disc-${row.disc}`}
-                            className="album-disc"
-                            style={{ height: rowHeight(row) }}
-                          >
-                            <AlbumIcon aria-hidden sx={{ fontSize: 14 }} />
-                            Disc {row.disc}
-                          </h4>
+                          <div key={`disc-${row.disc}`} role="row">
+                            <div role="gridcell">
+                              <h4
+                                className="album-disc"
+                                style={{ height: rowHeight(row) }}
+                              >
+                                <AlbumIcon aria-hidden sx={{ fontSize: 14 }} />
+                                Disc {row.disc}
+                              </h4>
+                            </div>
+                          </div>
                         );
                       }
                       const { index, track } = row;
+                      const isPlaying = track.id === playingTrackId;
                       return (
-                        // Same mouse-only interactions as a table row.
-                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+                        // The list around it has the focus and handles keys.
+                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
                         <div
                           key={track.id}
-                          className={`album-track ${getTrackClassName(track.id, index)}`}
+                          aria-current={isPlaying || undefined}
+                          aria-selected={selectedIdSet.has(track.id)}
+                          className={`album-track ${getTrackClassName(track.id, index)}${track.id === activeId ? ' vt-row-active' : ''}`}
                           data-track-id={track.id}
                           draggable
-                          onClick={(e) => onTrackClick(track.id, e)}
-                          onContextMenu={(e) => onTrackContextMenu(track.id, e)}
+                          id={trackRowId(track.id)}
+                          onClick={(e) => {
+                            activateTrack(track.id);
+                            onTrackClick(track.id, e);
+                          }}
+                          onContextMenu={(e) => {
+                            activateTrack(track.id);
+                            onTrackContextMenu(track.id, e);
+                          }}
                           onDoubleClick={() => onPlay(track.id)}
                           onDragStart={(e) =>
                             startTrackDrag(
@@ -416,12 +519,18 @@ export default function AlbumView({
                               track.title,
                             )
                           }
+                          role="row"
                         >
-                          <span className="album-track-number">
-                            {track.trackNumber}
+                          <span className="album-track-number" role="gridcell">
+                            {isPlaying ? (
+                              <VolumeUpIcon className="vt-playing-icon" />
+                            ) : (
+                              track.trackNumber
+                            )}
                           </span>
                           <span
                             className="album-track-title"
+                            role="gridcell"
                             title={track.title}
                           >
                             {track.title || 'Unknown Title'}
@@ -438,11 +547,17 @@ export default function AlbumView({
                             aren't listed twice.
                         */}
                           {album.hasGuestArtists && (
-                            <span className="album-track-artist">
+                            <span
+                              className="album-track-artist"
+                              role="gridcell"
+                            >
                               {track.artist}
                             </span>
                           )}
-                          <span className="album-track-duration">
+                          <span
+                            className="album-track-duration"
+                            role="gridcell"
+                          >
                             {formatDuration(track.duration)}
                           </span>
                         </div>

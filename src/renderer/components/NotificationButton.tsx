@@ -15,9 +15,14 @@ export default function NotificationButton() {
       title={panelOpen ? 'Hide Notifications' : 'Show Notifications'}
     >
       <IconButton
-        aria-label="Show/Hide notifications"
+        aria-controls="notification-panel"
+        aria-expanded={panelOpen}
+        aria-label="Notifications"
         data-testid="notification-button"
         onClick={() => setPanelOpen(!panelOpen)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setPanelOpen(false);
+        }}
         size="small"
         sx={{
           color: panelOpen ? 'text.primary' : 'text.secondary',

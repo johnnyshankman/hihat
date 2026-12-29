@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Drawer,
@@ -22,6 +22,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
 import type { Settings } from '../../types/dbTypes';
 import { useLibraryStore, useUIStore } from '../stores';
@@ -38,6 +39,7 @@ import RenamePlaylistDialog from './RenamePlaylistDialog';
 import CreatePlaylistDialog from './CreatePlaylistDialog';
 import { mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { fadeIn, hoverTransition } from '../styles/motion';
+import focusByTestId from '../utils/focusByTestId';
 import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
 import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
 
@@ -143,9 +145,13 @@ export default function Sidebar() {
     event.preventDefault();
     event.stopPropagation();
     const playlist = playlists.find((p) => p.id === playlistId);
+    // A click on the "More options" button opens the menu under it: from the
+    // keyboard there's no pointer position.
+    const { bottom, left } = event.currentTarget.getBoundingClientRect();
+    const isClick = event.type === 'click';
     setContextMenu({
-      mouseX: event.clientX,
-      mouseY: event.clientY,
+      mouseX: isClick ? left : event.clientX,
+      mouseY: isClick ? bottom : event.clientY,
       playlistId,
       isSmart: playlist?.isSmart || false,
     });
@@ -287,6 +293,15 @@ export default function Sidebar() {
     }
   };
 
+  // Focus would be lost with the sidebar: hand it to the button that brings
+  // the sidebar back.
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sidebarOpen && sidebarRef.current?.contains(document.activeElement)) {
+      focusByTestId('sidebar-toggle');
+    }
+  }, [sidebarOpen]);
+
   useEffect(() => {
     const handleDragEnd = () => setDragOverPlaylistId(null);
     document.addEventListener('dragend', handleDragEnd);
@@ -317,6 +332,9 @@ export default function Sidebar() {
         variant="persistent"
       >
         <Paper
+          ref={sidebarRef}
+          aria-label="Sidebar"
+          component="nav"
           data-testid="sidebar"
           elevation={0}
           sx={{
@@ -422,6 +440,7 @@ export default function Sidebar() {
                 return (
                   <ListItemButton
                     key={mode}
+                    aria-current={selected ? 'page' : undefined}
                     data-testid={testId}
                     data-view={view}
                     onClick={() => handleLibrarySelect(mode)}
@@ -499,73 +518,111 @@ export default function Sidebar() {
                 disablePadding
                 sx={{ animation: fadeIn('base') }}
               >
-                {playlists.map((playlist) => (
-                  <ListItemButton
-                    key={playlist.id}
-                    data-playlist-id={playlist.id}
-                    onClick={() => handlePlaylistSelect(playlist.id)}
-                    onContextMenu={(e) =>
-                      handlePlaylistContextMenu(e, playlist.id)
-                    }
-                    onDragLeave={handlePlaylistDragLeave}
-                    onDragOver={(e) =>
-                      handlePlaylistDragOver(e, playlist.id, !!playlist.isSmart)
-                    }
-                    onDrop={(e) =>
-                      handlePlaylistDrop(e, playlist.id, !!playlist.isSmart)
-                    }
-                    selected={
-                      currentView === 'playlists' &&
-                      selectedPlaylistId === playlist.id
-                    }
-                    sx={{
-                      ...navItemSx,
-                      transition: hoverTransition.leave(
-                        'background-color',
-                        'outline',
-                      ),
-                      ...(dragOverPlaylistId === playlist.id &&
-                        !playlist.isSmart && {
-                          backgroundColor: (t) =>
-                            t.palette.mode === 'dark'
-                              ? 'rgba(66, 165, 245, 0.15)'
-                              : 'rgba(33, 150, 243, 0.12)',
-                          outline: (t) =>
-                            `1px solid ${t.palette.mode === 'dark' ? 'rgba(66, 165, 245, 0.5)' : 'rgba(33, 150, 243, 0.5)'}`,
-                        }),
-                    }}
-                  >
-                    <ListItemIcon
+                {playlists.map((playlist) => {
+                  const selected =
+                    currentView === 'playlists' &&
+                    selectedPlaylistId === playlist.id;
+                  return (
+                    <Box
+                      key={playlist.id}
+                      onContextMenu={(e) =>
+                        handlePlaylistContextMenu(e, playlist.id)
+                      }
+                      onDragLeave={handlePlaylistDragLeave}
+                      onDragOver={(e) =>
+                        handlePlaylistDragOver(
+                          e,
+                          playlist.id,
+                          !!playlist.isSmart,
+                        )
+                      }
+                      onDrop={(e) =>
+                        handlePlaylistDrop(e, playlist.id, !!playlist.isSmart)
+                      }
                       sx={{
-                        minWidth: '24px',
-                        opacity: 0.7,
+                        position: 'relative',
+                        // The name makes room for the button while it shows.
+                        ...(!playlist.isSmart && {
+                          '&:hover .MuiListItemButton-root, &:focus-within .MuiListItemButton-root':
+                            { pr: 4 },
+                          '&:not(:hover, :focus-within) .playlist-more': {
+                            opacity: 0,
+                          },
+                        }),
                       }}
                     >
-                      {playlist.isSmart ? (
-                        <AutoAwesomeIcon sx={{ fontSize: 16 }} />
-                      ) : (
-                        <QueueMusicIcon sx={{ fontSize: 16 }} />
+                      <ListItemButton
+                        aria-current={selected ? 'page' : undefined}
+                        data-playlist-id={playlist.id}
+                        onClick={() => handlePlaylistSelect(playlist.id)}
+                        selected={selected}
+                        sx={{
+                          ...navItemSx,
+                          transition: hoverTransition.leave(
+                            'background-color',
+                            'outline',
+                          ),
+                          ...(dragOverPlaylistId === playlist.id &&
+                            !playlist.isSmart && {
+                              backgroundColor: (t) =>
+                                t.palette.mode === 'dark'
+                                  ? 'rgba(66, 165, 245, 0.15)'
+                                  : 'rgba(33, 150, 243, 0.12)',
+                              outline: (t) =>
+                                `1px solid ${t.palette.mode === 'dark' ? 'rgba(66, 165, 245, 0.5)' : 'rgba(33, 150, 243, 0.5)'}`,
+                            }),
+                        }}
+                      >
+                        <ListItemIcon
+                          sx={{
+                            minWidth: '24px',
+                            opacity: 0.7,
+                          }}
+                        >
+                          {playlist.isSmart ? (
+                            <AutoAwesomeIcon sx={{ fontSize: 16 }} />
+                          ) : (
+                            <QueueMusicIcon sx={{ fontSize: 16 }} />
+                          )}
+                        </ListItemIcon>
+                        <ListItemText
+                          primary={playlist.name}
+                          slotProps={{
+                            primary: {
+                              noWrap: true,
+                              title: playlist.name,
+                              sx: {
+                                fontSize: '13px',
+                                fontWeight: selected ? 600 : 400,
+                              },
+                            },
+                          }}
+                        />
+                      </ListItemButton>
+                      {!playlist.isSmart && (
+                        <IconButton
+                          aria-haspopup="menu"
+                          aria-label={`More options for ${playlist.name}`}
+                          className="playlist-more"
+                          onClick={(e) =>
+                            handlePlaylistContextMenu(e, playlist.id)
+                          }
+                          size="small"
+                          sx={{
+                            ...mutedIconButtonSx,
+                            p: '4px',
+                            position: 'absolute',
+                            right: '4px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                          }}
+                        >
+                          <MoreHorizIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
                       )}
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={playlist.name}
-                      slotProps={{
-                        primary: {
-                          noWrap: true,
-                          title: playlist.name,
-                          sx: {
-                            fontSize: '13px',
-                            fontWeight:
-                              currentView === 'playlists' &&
-                              selectedPlaylistId === playlist.id
-                                ? 600
-                                : 400,
-                          },
-                        },
-                      }}
-                    />
-                  </ListItemButton>
-                ))}
+                    </Box>
+                  );
+                })}
               </List>
             </Box>
           </List>

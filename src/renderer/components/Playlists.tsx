@@ -30,6 +30,11 @@ import MultiSelectContextMenu from './MultiSelectContextMenu';
 import PlaylistSelectionDialog from './PlaylistSelectionDialog';
 import EditMetadataDialog from './EditMetadataDialog';
 import ConfirmationDialog from './ConfirmationDialog';
+import useFindShortcut from '../hooks/useFindShortcut';
+import type {
+  MenuTrigger,
+  SelectModifiers,
+} from '../hooks/useTrackListKeyboard';
 import SidebarToggle from './SidebarToggle';
 import ToolbarActions from './ToolbarActions';
 import Browser from './Browser';
@@ -253,7 +258,7 @@ export default function Playlists() {
   };
 
   // Context menu handlers
-  const handleContextMenu = (event: React.MouseEvent, trackId: string) => {
+  const handleContextMenu = (event: MenuTrigger, trackId: string) => {
     event.preventDefault();
     setContextMenu({
       mouseX: event.clientX,
@@ -524,6 +529,8 @@ export default function Playlists() {
     setShowSearch((prev) => !prev);
   }, [showSearch, handleDebouncedSearchChange]);
 
+  useFindShortcut(showSearch, handleSearchToggle);
+
   // useMemo: O(n) reduce over playlist track durations.
   const playlistTotalHours = useMemo(
     () => calculateTotalHours(playlistTracks),
@@ -545,7 +552,7 @@ export default function Playlists() {
   const handleRowClick = (
     row: Row<TableData>,
     index: number,
-    e: React.MouseEvent,
+    e: SelectModifiers,
   ) => {
     const trackId = row.original.id;
 
@@ -590,31 +597,51 @@ export default function Playlists() {
     });
   };
 
-  const handleRowDoubleClick = (row: Row<TableData>, _index: number) => {
+  const handleSelectAll = () =>
+    setSelectedTracks(
+      Object.fromEntries(
+        (tableRef.current?.getRowModel().rows ?? []).map((row) => [
+          row.original.id,
+          true,
+        ]),
+      ),
+    );
+
+  const handleRowDoubleClick = (row: Row<TableData>, index: number) => {
     handlePlayTrack(row.original.id);
+    setLastClickedIndex(index);
     setSelectedTracks({ [row.original.id]: true });
   };
 
   const handleRowContextMenu = (
     row: Row<TableData>,
-    _index: number,
-    e: React.MouseEvent,
+    index: number,
+    e: MenuTrigger,
   ) => {
     const trackId = row.original.id;
 
     if (selectedTracks[trackId]) {
       handleContextMenu(e, trackId);
     } else {
+      setLastClickedIndex(index);
       setSelectedTracks({ [trackId]: true });
       handleContextMenu(e, trackId);
     }
   };
 
+  const selectedTrackIds = Object.keys(selectedTracks);
+  const playingTrackId =
+    playbackSource === 'playlist' &&
+    (!playbackSourcePlaylistId ||
+      playbackSourcePlaylistId === selectedPlaylistId)
+      ? currentTrack?.id
+      : undefined;
+
   const handleGetRowClassName = (row: Row<TableData>, index: number) => {
     return getRowClassName(
       row.original.id,
       currentTrack?.id || undefined,
-      Object.keys(selectedTracks),
+      selectedTrackIds,
       playbackSource || '',
       'playlist',
       playbackSourcePlaylistId || undefined,
@@ -919,8 +946,10 @@ export default function Playlists() {
             onRowContextMenu={handleRowContextMenu}
             onRowDoubleClick={handleRowDoubleClick}
             onRowDragStart={handleRowDragStart}
+            onSelectAll={handleSelectAll}
             onSortingChange={handleSortingChange}
-            selectedTrackIds={Object.keys(selectedTracks)}
+            playingTrackId={playingTrackId}
+            selectedTrackIds={selectedTrackIds}
             sorting={sorting}
             tableRef={tableRef}
             toolbar={toolbarContent}

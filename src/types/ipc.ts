@@ -176,6 +176,7 @@ export type Channels =
   // UI operations
   | 'ui:toggleSidebar'
   | 'ui:openSettings'
+  | 'ui:find'
 
   // File system operations
   | 'fileSystem:fileExists'
@@ -212,6 +213,7 @@ export type Channels =
 
   // Menu-driven playback shortcuts (separate from player:* which carries
   // miniPlayer commands; these come from the application menu / keyboard).
+  | 'playback:playPause'
   | 'playback:next'
   | 'playback:previous'
   | 'playback:volumeUp'
@@ -315,6 +317,7 @@ export interface IPCRequests {
   // UI operations
   'ui:toggleSidebar': void;
   'ui:openSettings': void;
+  'ui:find': void;
 
   // File system operations
   'fileSystem:fileExists': { filePath: string };
@@ -350,6 +353,7 @@ export interface IPCRequests {
   'player:toggleShuffle': void;
 
   // Menu-driven playback shortcuts
+  'playback:playPause': void;
   'playback:next': void;
   'playback:previous': void;
   'playback:volumeUp': void;
@@ -468,6 +472,7 @@ export interface IPCResponses {
   // UI operations
   'ui:toggleSidebar': boolean;
   'ui:openSettings': void;
+  'ui:find': void;
 
   // File system operations
   'fileSystem:fileExists': boolean;
@@ -510,6 +515,7 @@ export interface IPCResponses {
   'player:toggleShuffle': void;
 
   // Menu-driven playback shortcuts
+  'playback:playPause': void;
   'playback:next': void;
   'playback:previous': void;
   'playback:volumeUp': void;
@@ -572,6 +578,7 @@ export type IPCEvents =
   | 'backup-library-progress'
   | 'ui:toggleSidebar'
   | 'ui:openSettings'
+  | 'ui:find'
   | 'player:playPause'
   | 'player:nextTrack'
   | 'player:previousTrack'
@@ -589,6 +596,7 @@ export type IPCEvents =
   | 'migration:progress'
   | 'migration:complete'
   | 'window:maximized'
+  | 'playback:playPause'
   | 'playback:next'
   | 'playback:previous'
   | 'playback:volumeUp'
@@ -625,6 +633,7 @@ export interface IPCEventPayloads {
   };
   'ui:toggleSidebar': void;
   'ui:openSettings': void;
+  'ui:find': void;
   'player:playPause': void;
   'player:nextTrack': void;
   'player:previousTrack': void;
@@ -648,6 +657,7 @@ export interface IPCEventPayloads {
     playlistsCount: number;
   };
   'window:maximized': boolean;
+  'playback:playPause': void;
   'playback:next': void;
   'playback:previous': void;
   'playback:volumeUp': void;

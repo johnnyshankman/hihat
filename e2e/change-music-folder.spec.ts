@@ -159,7 +159,7 @@ test.describe('Change music folder', () => {
     expect(await TestHelpers.nowPlayingTitle(page)).toBe(title);
     await page.getByTestId('library-task-close').click();
     await TestHelpers.closeSettings(page);
-    await page.getByLabel('Next').click();
+    await page.getByTestId('skip-next-button').click();
     await TestHelpers.waitForNowPlayingChange(page, title);
     const elapsed = await TestHelpers.elapsedSeconds(page);
     await TestHelpers.waitForElapsedAtLeast(page, elapsed + 1);

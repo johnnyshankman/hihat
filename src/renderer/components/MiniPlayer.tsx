@@ -28,11 +28,17 @@ import {
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 
 import type { PlayerPlaybackState } from '../../types/ipc';
+import usePlayPauseKey from '../hooks/usePlayPauseKey';
 import useSliderDraft from '../hooks/useSliderDraft';
 import { formatDuration } from '../utils/formatters';
 
+const playPause = () => window.electron.miniPlayer.playPause();
+
+// Closing the mini player brings the main window forward.
+const backToLibrary = () => window.electron.miniPlayer.close();
+
 // Album art placeholder component
-function AlbumArtPlaceholder() {
+function AlbumArtPlaceholder({ paused }: { paused: boolean }) {
   return (
     <Box
       sx={{
@@ -54,6 +60,7 @@ function AlbumArtPlaceholder() {
           width: '30%',
           height: '30%',
           animation: 'pulse 2s infinite ease-in-out',
+          animationPlayState: paused ? 'paused' : 'running',
           '@keyframes pulse': {
             '0%, 100%': {
               transform: 'translateY(0)',
@@ -191,12 +198,19 @@ export default function MiniPlayer() {
     return `-${formatDuration(timeLeftMs)}`;
   }, [duration, seekSlider.value, currentTrack]);
 
-  // Handlers - all now simply forward commands to the main window
-  const handlePlayPause = () => {
-    // Simply send the command to the main window
-    window.electron.miniPlayer.playPause();
-  };
+  usePlayPauseKey(playPause);
 
+  // Escape leaves, unless it's closing the volume popup.
+  useEffect(() => {
+    if (volumeOpen) return undefined;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') backToLibrary();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [volumeOpen]);
+
+  // Handlers - all now simply forward commands to the main window
   const handleNextTrack = () => {
     // Simply send the command to the main window
     window.electron.miniPlayer.nextTrack();
@@ -244,12 +258,6 @@ export default function MiniPlayer() {
     window.electron.miniPlayer.toggleShuffle();
   };
 
-  // Handle double-click to toggle between mini player and main window
-  const handleDoubleClick = () => {
-    // Close mini player and show main window
-    window.electron.miniPlayer.close();
-  };
-
   // Render volume icon based on volume level
   const renderVolumeIcon = () => {
     if (volumeSlider.value === 0) {
@@ -294,7 +302,7 @@ export default function MiniPlayer() {
       case 'off':
         return 'Repeat: Off';
       case 'track':
-        return 'Repeat: Current Track';
+        return 'Repeat: One Song';
       case 'all':
         return 'Repeat: All';
       default:
@@ -340,11 +348,17 @@ export default function MiniPlayer() {
         padding: 0,
         margin: 0,
         bgcolor: 'black',
+        // Artwork is behind everything, so the focus ring is white in both
+        // themes, with a dark edge for bright covers.
+        '&& .Mui-focusVisible': {
+          boxShadow: '0 0 0 5px rgba(0, 0, 0, 0.6)',
+          outlineColor: 'white',
+        },
       }}
     >
       {/* Full-size Album Art as background - draggable area */}
       <Box
-        onDoubleClick={handleDoubleClick}
+        onDoubleClick={backToLibrary}
         sx={{
           position: 'absolute',
           top: 0,
@@ -379,7 +393,7 @@ export default function MiniPlayer() {
             title="Double-click to return to main window"
           >
             <Box sx={{ width: '100%', height: '100%' }}>
-              <AlbumArtPlaceholder />
+              <AlbumArtPlaceholder paused={paused} />
             </Box>
           </Tooltip>
         )}
@@ -400,6 +414,8 @@ export default function MiniPlayer() {
         <Tooltip placement="bottom" title="Adjust volume">
           <span>
             <IconButton
+              aria-expanded={volumeOpen}
+              aria-label="Volume"
               onClick={toggleVolumeControls}
               size="small"
               sx={{
@@ -416,7 +432,7 @@ export default function MiniPlayer() {
 
       {/* Semi-transparent overlay for better text readability - draggable area */}
       <Box
-        onDoubleClick={handleDoubleClick}
+        onDoubleClick={backToLibrary}
         sx={{
           position: 'absolute',
           bottom: 0,
@@ -444,7 +460,7 @@ export default function MiniPlayer() {
       >
         {/* Track Info - at the bottom of the image - draggable area */}
         <Box
-          onDoubleClick={handleDoubleClick}
+          onDoubleClick={backToLibrary}
           sx={{
             mb: 2,
             WebkitAppRegion: 'drag', // Make this area draggable
@@ -495,7 +511,11 @@ export default function MiniPlayer() {
               {formattedSeekPosition}
             </Typography>
             <Slider
+              aria-label="Seek"
               disabled={!currentTrack}
+              getAriaValueText={(value) =>
+                `${formatDuration(value)} of ${formatDuration(duration)}`
+              }
               max={duration}
               onChange={seekSlider.onChange}
               onChangeCommitted={seekSlider.onChangeCommitted}
@@ -506,7 +526,7 @@ export default function MiniPlayer() {
                 '& .MuiSlider-thumb': {
                   height: 9,
                   width: 9,
-                  '&:hover, &.Mui-focusVisible': {
+                  '&:hover:not(.Mui-focusVisible)': {
                     boxShadow: '0 0 0 4px rgba(255, 255, 255, 0.08)',
                   },
                   '&.Mui-active': {
@@ -538,6 +558,8 @@ export default function MiniPlayer() {
             <Tooltip title={getShuffleTooltipText()}>
               <span>
                 <IconButton
+                  aria-label="Shuffle"
+                  aria-pressed={shuffleMode}
                   onClick={toggleShuffleMode}
                   size="medium"
                   sx={{ color: 'white', padding: '4px' }}
@@ -549,6 +571,7 @@ export default function MiniPlayer() {
             <Tooltip title={currentTrack ? 'Previous' : ''}>
               <span>
                 <IconButton
+                  aria-label="Previous"
                   disabled={!currentTrack}
                   onClick={handlePreviousTrack}
                   size="medium"
@@ -566,8 +589,9 @@ export default function MiniPlayer() {
             <Tooltip title={paused ? 'Play' : 'Pause'}>
               <span>
                 <IconButton
+                  aria-label={paused ? 'Play' : 'Pause'}
                   disabled={!currentTrack}
-                  onClick={handlePlayPause}
+                  onClick={playPause}
                   size="large"
                   sx={{
                     mx: 1,
@@ -586,6 +610,7 @@ export default function MiniPlayer() {
             <Tooltip title={canGoNext ? 'Next' : ''}>
               <span>
                 <IconButton
+                  aria-label="Next"
                   disabled={!canGoNext}
                   onClick={handleNextTrack}
                   size="medium"
@@ -603,6 +628,7 @@ export default function MiniPlayer() {
             <Tooltip title={getRepeatTooltipText()}>
               <span>
                 <IconButton
+                  aria-label={getRepeatTooltipText()}
                   onClick={toggleRepeatMode}
                   size="medium"
                   sx={{ color: 'white', padding: '4px' }}
@@ -620,7 +646,6 @@ export default function MiniPlayer() {
               vertical: 'bottom',
               horizontal: 'center',
             }}
-            disableRestoreFocus
             onClose={handleVolumeClose}
             open={volumeOpen}
             transformOrigin={{
@@ -640,6 +665,8 @@ export default function MiniPlayer() {
               }}
             >
               <Slider
+                aria-label="Volume"
+                getAriaValueText={(value) => `${Math.round(value * 100)}%`}
                 max={1}
                 onChange={volumeSlider.onChange}
                 onChangeCommitted={volumeSlider.onChangeCommitted}
