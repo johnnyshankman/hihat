@@ -17,7 +17,11 @@ export default function NotificationButton() {
       <IconButton
         aria-controls="notification-panel"
         aria-expanded={panelOpen}
-        aria-label="Notifications"
+        aria-label={
+          notifications.length > 0
+            ? `Notifications, ${notifications.length}`
+            : 'Notifications'
+        }
         data-testid="notification-button"
         onClick={() => setPanelOpen(!panelOpen)}
         onKeyDown={(e) => {
@@ -33,7 +37,7 @@ export default function NotificationButton() {
         }}
       >
         <Badge
-          badgeContent={notifications.length}
+          badgeContent={notifications.length || undefined}
           color="error"
           invisible={notifications.length === 0}
           sx={{

@@ -37,20 +37,23 @@
     - [First Time Setup](#first-time-setup)
     - [Updating hihat](#updating-hihat)
 3. [Features](#features)
-4. [Supported Audio Formats](#supported-audio-formats)
-5. [User Guide](#user-guide)
-6. [Roadmap](#roadmap)
-7. [Built With](#built-with)
-8. [Contributing](#contributing)
-9. [Getting Started as a Contributor](#getting-started-as-a-contributor)
-10. [License](#license)
-11. [Contact](#contact)
+4. [Accessibility](#accessibility)
+5. [Supported Audio Formats](#supported-audio-formats)
+6. [User Guide](#user-guide)
+7. [Roadmap](#roadmap)
+8. [Built With](#built-with)
+9. [Contributing](#contributing)
+10. [Getting Started as a Contributor](#getting-started-as-a-contributor)
+11. [License](#license)
+12. [Contact](#contact)
 
 ## About The Project
 
 A free, open-source, and modern music player for macOS. It plays every major audio format with true gapless playback, manages local libraries of any size, and comes with a sleek responsive interface.
 
 No ads, no accounts, no internet — just your music.
+
+hihat is built to be fully accessible, so everyone can use it. See [Accessibility](#accessibility).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -132,6 +135,21 @@ To install an update:
 * Show any track in Finder
 
 ![hihat in light theme with Browser panel open at the top](screenshots/features-light-theme-artist-browser.png)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Accessibility
+
+We maintain a fully accessible interface, and treat accessibility problems as bugs:
+
+* **Keyboard** — everything works without a mouse, and you can always see which control is active. See the [keyboard shortcuts](USER_GUIDE.md#keyboard-shortcuts)
+* **Screen readers** — buttons, sliders, songs and notifications are labeled for VoiceOver
+* **Contrast** — text and controls are easy to read in both Dark and Light mode
+* **Motion** — hihat follows the Reduce Motion setting in macOS, and has its own switch in Settings
+
+Before any change to the app is merged, its main screens are automatically tested with [axe](https://github.com/dequelabs/axe-core) against levels A and AA of the [Web Content Accessibility Guidelines](https://www.w3.org/TR/WCAG22/) (WCAG 2.2), in both themes.
+
+Automated tests can't catch everything. If something is hard for you to use, please [let us know](https://github.com/johnnyshankman/hihat/issues).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
