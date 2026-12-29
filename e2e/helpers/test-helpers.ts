@@ -425,7 +425,11 @@ export class TestHelpers {
       Promise.all(
         document
           .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+          .filter((a) => {
+            // Long song details scroll past once, which takes many seconds.
+            const { duration, iterations } = a.effect?.getTiming() ?? {};
+            return iterations !== Infinity && Number(duration) < 2000;
+          })
           .map((a) => a.finished.catch(() => undefined)),
       ),
     );
