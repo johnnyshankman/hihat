@@ -148,9 +148,9 @@ When multiple tracks are selected (Cmd+Click or Shift+Click), right-click to:
 Click the gear icon in the sidebar to open the Settings drawer:
 
 * **Music Folder** — change where hihat looks for your music. Songs found in both the old and new folders keep their play counts and playlists; songs that aren't in the new folder are removed from hihat. Your music files aren't touched
-* **Import Music** — add new songs or folders to your library
-* **Rescan Library** — scan your existing library folder for new or changed files
-* **Backup Library** — incremental backup to any external drive (only copies new and changed files)
+* **Add Songs** — add new songs or folders to your library
+* **Rescan** — scan your existing library folder for new or changed files
+* **Back Up** — incremental backup to any external drive (only copies new and changed files)
 * **Appearance** — toggle between Dark and Light themes
 * **Column Visibility** — show or hide table columns (also available by right-clicking any column header)
 * **Reset** — start fresh by clearing play counts, playlists, and settings. Your music files are never touched.
