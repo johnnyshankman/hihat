@@ -541,6 +541,7 @@ export default function Settings({ onClose }: SettingsProps) {
   const theme = settings?.theme ?? 'dark';
   const columns = settings?.columns ?? DEFAULT_COLUMNS;
   const sortArtistByAlbumArtist = settings?.sortArtistByAlbumArtist ?? true;
+  const reduceMotion = settings?.reduceMotion ?? false;
   const tracks = useTracks().data?.tracks;
   const plays = tracks?.reduce((sum, track) => sum + track.playCount, 0) ?? 0;
   const playlistCount =
@@ -851,6 +852,13 @@ export default function Settings({ onClose }: SettingsProps) {
             testId="theme-toggle"
           />
           <SwitchRow
+            checked={reduceMotion}
+            details="Turns off animations and scrolling titles."
+            label="Reduce Motion"
+            onChange={() => saveSettings({ reduceMotion: !reduceMotion })}
+            testId="reduce-motion-toggle"
+          />
+          <SwitchRow
             checked={sortArtistByAlbumArtist}
             details="Keeps multi-artist albums in order."
             label="Sort Artist Column by Album Artist"
@@ -913,7 +921,6 @@ export default function Settings({ onClose }: SettingsProps) {
         cancelText="Cancel"
         confirmButtonColor="error"
         confirmText="Replace Library"
-        focusCancel
         message={
           <FolderChangeSummary
             from={libraryPath}

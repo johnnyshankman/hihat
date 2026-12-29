@@ -1,24 +1,31 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Box, Typography, IconButton } from '@mui/material';
+import { Box, ButtonBase, Typography, IconButton } from '@mui/material';
+
 import {
+  CheckCircle as SuccessIcon,
   Close as CloseIcon,
+  Error as ErrorIcon,
+  Info as InfoIcon,
   NotificationsNoneOutlined as BellIcon,
+  Warning as WarningIcon,
 } from '@mui/icons-material';
 import { useUIStore } from '../stores';
-import { hoverTransition } from '../styles/motion';
+import type { Notification } from '../stores/types';
+import visuallyHidden from '../styles/visuallyHidden';
+import focusByTestId from '../utils/focusByTestId';
 
-const ACCENT_COLORS: Record<string, string> = {
-  success: '#28c940',
-  error: '#ff5f57',
-  warning: '#ffbd2e',
-  info: 'rgba(255,255,255,0.4)',
-};
+const TYPES = {
+  success: { color: 'success.main', Icon: SuccessIcon, label: 'Success' },
+  error: { color: 'error.main', Icon: ErrorIcon, label: 'Error' },
+  warning: { color: 'warning.main', Icon: WarningIcon, label: 'Warning' },
+  info: { color: 'text.secondary', Icon: InfoIcon, label: 'Info' },
+} as const;
 
 /**
  * NotificationSystem component
  *
  * Compact notification panel anchored above the player bar.
- * Uses colored left-border accents instead of MUI Alert.
+ * Each one has a colored left edge and an icon for its type.
  */
 export default function NotificationSystem() {
   const notifications = useUIStore((state) => state.notifications);
@@ -30,15 +37,24 @@ export default function NotificationSystem() {
   const setIsExpanded = useUIStore((state) => state.setNotificationPanelOpen);
 
   const [dismissingIds, setDismissingIds] = useState<Set<string>>(new Set());
+  // The newest notification, for screen readers. Kept apart from the list so
+  // dismissing one doesn't read out the one before it.
+  const [announced, setAnnounced] = useState<Notification | null>(null);
   const previousCountRef = useRef(notifications.length);
+  const listRef = useRef<HTMLDivElement>(null);
 
   // Auto-expand when a new notification arrives
   useEffect(() => {
     if (notifications.length > previousCountRef.current) {
       setIsExpanded(true);
+      // When several arrive at once, an error matters most.
+      const added = notifications.slice(previousCountRef.current);
+      setAnnounced(
+        added.find((n) => n.type === 'error') ?? added[added.length - 1],
+      );
     }
     previousCountRef.current = notifications.length;
-  }, [notifications.length, setIsExpanded]);
+  }, [notifications, setIsExpanded]);
 
   // Auto-collapse when all notifications are cleared
   useEffect(() => {
@@ -49,12 +65,31 @@ export default function NotificationSystem() {
 
   const handleClearAll = useCallback(() => {
     clearAllNotifications();
+    focusByTestId('notification-button');
   }, [clearAllNotifications]);
+
+  const handleClose = useCallback(() => {
+    setIsExpanded(false);
+    focusByTestId('notification-button');
+  }, [setIsExpanded]);
 
   const handleDismiss = useCallback(
     (id: string) => {
       setDismissingIds((prev) => new Set(prev).add(id));
       setTimeout(() => {
+        // The focused button is about to go: move on to the next
+        // notification's, else the one before it, else the bell.
+        const buttons = Array.from(
+          listRef.current?.querySelectorAll<HTMLElement>(
+            '[data-testid="notification-dismiss"]',
+          ) ?? [],
+        );
+        const index = buttons.indexOf(document.activeElement as HTMLElement);
+        if (index !== -1) {
+          const next = buttons[index + 1] ?? buttons[index - 1];
+          if (next) next.focus();
+          else focusByTestId('notification-button');
+        }
         removeNotification(id);
         setDismissingIds((prev) => {
           const next = new Set(prev);
@@ -66,15 +101,40 @@ export default function NotificationSystem() {
     [removeNotification],
   );
 
+  // Always mounted: screen readers only announce changes to a region that was
+  // already there. The key makes a repeated message count as a change.
+  const announcement = announced && (
+    <span key={announced.id}>
+      {TYPES[announced.type].label}: {announced.message}
+    </span>
+  );
+  const isUrgent = announced?.type === 'error';
+  const liveRegions = (
+    <>
+      <div role="status" style={visuallyHidden}>
+        {!isUrgent && announcement}
+      </div>
+      <div role="alert" style={visuallyHidden}>
+        {isUrgent && announcement}
+      </div>
+    </>
+  );
+
   if (!isExpanded) {
-    return null;
+    return liveRegions;
   }
 
   const isEmpty = notifications.length === 0;
 
-  return (
+  const panel = (
     <Box
+      aria-label="Notifications"
       data-testid="notification-panel"
+      id="notification-panel"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') handleClose();
+      }}
+      role="region"
       sx={{
         position: 'fixed',
         top: 44,
@@ -84,12 +144,13 @@ export default function NotificationSystem() {
         maxHeight: '400px',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: '#141414',
-        border: '1px solid rgba(255,255,255,0.08)',
+        backgroundColor: 'sheet',
+        border: '1px solid',
+        borderColor: 'divider',
         borderRadius: '8px',
         overflow: 'hidden',
-        boxShadow:
-          '0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 40px rgba(0,0,0,0.7)',
+        boxShadow: (t) =>
+          `0 12px 40px rgba(0,0,0,${t.palette.mode === 'dark' ? 0.7 : 0.25})`,
         animation: 'panelSlideIn 0.2s ease-out',
         '@keyframes panelSlideIn': {
           from: {
@@ -108,9 +169,9 @@ export default function NotificationSystem() {
         sx={{
           px: '12px',
           py: '8px',
-          backgroundColor: '#1c1c1c',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
-          boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
+          backgroundColor: 'sheetGroup',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -133,27 +194,27 @@ export default function NotificationSystem() {
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
           {notifications.length > 0 && (
-            <Typography
-              component="span"
+            <ButtonBase
               data-testid="notification-clear-all"
+              disableRipple
               onClick={handleClearAll}
               sx={{
+                borderRadius: '4px',
                 fontSize: '12px',
+                lineHeight: '16px',
                 color: 'text.secondary',
-                cursor: 'pointer',
-                userSelect: 'none',
                 '&:hover': {
                   color: 'text.primary',
                 },
               }}
-              variant="body2"
             >
               Clear
-            </Typography>
+            </ButtonBase>
           )}
           <IconButton
+            aria-label="Close notifications"
             data-testid="notification-close"
-            onClick={() => setIsExpanded(false)}
+            onClick={handleClose}
             size="small"
             sx={{
               color: 'text.secondary',
@@ -178,7 +239,6 @@ export default function NotificationSystem() {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '10px',
-            backgroundColor: '#141414',
             animation: 'emptyFadeIn 0.32s ease-out',
             '@keyframes emptyFadeIn': {
               from: { opacity: 0, transform: 'translateY(-2px)' },
@@ -195,21 +255,13 @@ export default function NotificationSystem() {
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: '50%',
-              backgroundColor: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.06)',
-              '&::before': {
-                content: '""',
-                position: 'absolute',
-                inset: '-6px',
-                borderRadius: '50%',
-                border: '1px solid rgba(255,255,255,0.04)',
-              },
+              backgroundColor: 'sheetGroup',
             }}
           >
             <BellIcon
               sx={{
                 fontSize: '22px',
-                color: 'rgba(255,255,255,0.32)',
+                color: 'text.secondary',
               }}
             />
           </Box>
@@ -217,7 +269,7 @@ export default function NotificationSystem() {
             sx={{
               fontSize: '13px',
               fontWeight: 500,
-              color: 'rgba(255,255,255,0.75)',
+              color: 'text.primary',
               letterSpacing: '0.2px',
               userSelect: 'none',
             }}
@@ -227,7 +279,7 @@ export default function NotificationSystem() {
           <Typography
             sx={{
               fontSize: '11px',
-              color: 'rgba(255,255,255,0.35)',
+              color: 'text.secondary',
               userSelect: 'none',
               textAlign: 'center',
               lineHeight: 1.4,
@@ -241,6 +293,7 @@ export default function NotificationSystem() {
       {/* Notification list */}
       {!isEmpty && (
         <Box
+          ref={listRef}
           sx={{
             flexGrow: 1,
             overflowY: 'auto',
@@ -256,79 +309,88 @@ export default function NotificationSystem() {
               backgroundColor: 'transparent',
             },
             '&::-webkit-scrollbar-thumb': {
-              backgroundColor: 'rgba(255,255,255,0.15)',
+              backgroundColor: 'action.disabled',
               borderRadius: '3px',
-              '&:hover': {
-                backgroundColor: 'rgba(255,255,255,0.25)',
-              },
             },
           }}
         >
-          {notifications.map((notification) => (
-            <Box
-              key={notification.id}
-              data-testid="notification-item"
-              sx={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '8px',
-                px: '8px',
-                py: '6px',
-                backgroundColor: 'rgba(255,255,255,0.02)',
-                borderLeft: `3px solid ${ACCENT_COLORS[notification.type] || ACCENT_COLORS.info}`,
-                borderRadius: '4px',
-                minHeight: '32px',
-                opacity: dismissingIds.has(notification.id) ? 0 : 1,
-                transition: `opacity 0.2s ease-out, ${hoverTransition.leave('background-color')}`,
-                '&:hover': {
-                  transition: `opacity 0.2s ease-out, ${hoverTransition.enter('background-color')}`,
-                  backgroundColor: 'rgba(255,255,255,0.04)',
-                },
-                animation: 'rowSlideIn 0.3s ease-out',
-                '@keyframes rowSlideIn': {
-                  from: {
-                    transform: 'translateX(30px)',
-                    opacity: 0,
-                  },
-                  to: {
-                    transform: 'translateX(0)',
-                    opacity: 1,
-                  },
-                },
-              }}
-            >
-              <Typography
+          {notifications.map((notification) => {
+            const { color, Icon, label } = TYPES[notification.type];
+            return (
+              <Box
+                key={notification.id}
+                data-testid="notification-item"
                 sx={{
-                  fontSize: '13px',
-                  color: 'text.primary',
-                  flex: 1,
-                  overflowWrap: 'anywhere',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  px: '8px',
+                  py: '6px',
+                  backgroundColor: 'sheetGroup',
+                  borderLeft: '3px solid',
+                  borderColor: color,
+                  borderRadius: '4px',
+                  minHeight: '32px',
+                  opacity: dismissingIds.has(notification.id) ? 0 : 1,
+                  transition: 'opacity 0.2s ease-out',
+                  animation: 'rowSlideIn 0.3s ease-out',
+                  '@keyframes rowSlideIn': {
+                    from: {
+                      transform: 'translateX(30px)',
+                      opacity: 0,
+                    },
+                    to: {
+                      transform: 'translateX(0)',
+                      opacity: 1,
+                    },
+                  },
                 }}
-                variant="body2"
               >
-                {notification.message}
-              </Typography>
-              <IconButton
-                data-testid="notification-dismiss"
-                onClick={() => handleDismiss(notification.id)}
-                size="small"
-                sx={{
-                  color: 'text.secondary',
-                  padding: '2px',
-                  opacity: 0.4,
-                  flexShrink: 0,
-                  '&:hover': {
-                    opacity: 1,
+                <Icon
+                  aria-hidden={false}
+                  aria-label={label}
+                  role="img"
+                  sx={{ color, flexShrink: 0, fontSize: 16, mt: '1px' }}
+                />
+                <Typography
+                  sx={{
+                    fontSize: '13px',
                     color: 'text.primary',
-                  },
-                }}
-              >
-                <CloseIcon sx={{ fontSize: '14px' }} />
-              </IconButton>
-            </Box>
-          ))}
+                    flex: 1,
+                    overflowWrap: 'anywhere',
+                  }}
+                  variant="body2"
+                >
+                  {notification.message}
+                </Typography>
+                <IconButton
+                  aria-label={`Dismiss: ${notification.message}`}
+                  data-testid="notification-dismiss"
+                  onClick={() => handleDismiss(notification.id)}
+                  size="small"
+                  sx={{
+                    color: 'text.secondary',
+                    padding: '2px',
+                    flexShrink: 0,
+                    '&:hover': {
+                      color: 'text.primary',
+                    },
+                  }}
+                >
+                  <CloseIcon sx={{ fontSize: '14px' }} />
+                </IconButton>
+              </Box>
+            );
+          })}
         </Box>
       )}
     </Box>
+  );
+
+  return (
+    <>
+      {liveRegions}
+      {panel}
+    </>
   );
 }

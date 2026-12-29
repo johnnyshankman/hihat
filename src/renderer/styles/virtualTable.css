@@ -107,6 +107,21 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  /* The mouse uses the whole header, which is also what gets dragged. */
+  pointer-events: none;
+}
+
+.vt-th-content:focus-visible {
+  outline: 2px solid var(--vt-text-primary);
+  outline-offset: 1px;
 }
 
 .vt-sort-indicator {
@@ -169,6 +184,26 @@
   background-color: var(--vt-bg-selected) !important;
 }
 
+/*
+ * The list keeps the focus and points at one active row, so the focus ring
+ * goes on that row. Only for the keyboard, never after a click.
+ */
+[role='grid']:focus {
+  outline: none;
+}
+
+[role='grid']:focus-visible .vt-row-active {
+  outline: 2px solid var(--vt-text-primary);
+  outline-offset: -2px;
+}
+
+/* The speaker beside the current song */
+.vt-playing-icon.MuiSvgIcon-root {
+  margin-right: 4px;
+  font-size: 14px;
+  vertical-align: -2.5px;
+}
+
 /* Currently playing track — animated diagonal stripes */
 .vt-row-playing {
   background-color: transparent !important;
@@ -181,6 +216,11 @@
   background-color: transparent !important;
   background-image: var(--vt-stripe-playing-selected);
   animation: vt-moveStripes 52s linear infinite;
+}
+
+/* The stripes stand still when the music does. */
+.vt-music-paused :is(.vt-row-playing, .vt-row-playing-selected) {
+  animation-play-state: paused;
 }
 
 @keyframes vt-moveStripes {
@@ -330,6 +370,15 @@
 
 .browser-item-selected:hover {
   background-color: var(--vt-bg-selected);
+}
+
+.browser-column:focus {
+  outline: none;
+}
+
+.browser-column:focus-visible .browser-item-active {
+  outline: 2px solid var(--vt-text-primary);
+  outline-offset: -2px;
 }
 
 .browser-resize-handle {

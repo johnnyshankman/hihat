@@ -108,6 +108,11 @@
   gap: 4px;
 }
 
+.album-header-actions {
+  display: flex;
+  gap: 4px;
+}
+
 .album-header-text {
   flex: 1;
   min-width: 0;

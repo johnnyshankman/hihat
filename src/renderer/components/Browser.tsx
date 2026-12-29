@@ -6,6 +6,8 @@ import React, {
   useState,
 } from 'react';
 import { Track } from '../../types/dbTypes';
+import focusByTestId from '../utils/focusByTestId';
+import { indexAfterKey } from '../utils/keyboard';
 
 interface BrowserProps {
   tracks: Track[];
@@ -18,6 +20,9 @@ interface BrowserProps {
   open: boolean;
   onClose?: () => void;
 }
+
+/** Matches .browser-item in virtualTable.css. */
+const BROWSER_ROW_HEIGHT = 20;
 
 // Strip leading "the " for sorting
 function sortKey(name: string): string {
@@ -50,6 +55,12 @@ function Browser({
     null,
   );
   const [isResizing, setIsResizing] = useState(false);
+  // Where the arrow keys are, per column: 0 is "All", then the list. Null until
+  // the column is used, and then it starts from the selected item.
+  const [activeRows, setActiveRows] = useState<{
+    artist: number | null;
+    album: number | null;
+  }>({ artist: null, album: null });
   const typeAheadBufferRef = useRef('');
   const typeAheadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -66,9 +77,7 @@ function Browser({
     }
     el.setAttribute('inert', '');
     if (browserPanelRef.current?.contains(document.activeElement)) {
-      document
-        .querySelector<HTMLElement>('[data-testid="browser-toggle"]')
-        ?.focus();
+      focusByTestId('browser-toggle');
     }
   }, [open]);
 
@@ -185,6 +194,10 @@ function Browser({
       const match = list.find((item) => sortKey(item).startsWith(buffer));
 
       if (match) {
+        setActiveRows((prev) => ({
+          ...prev,
+          [focusedColumn]: list.indexOf(match) + 1,
+        }));
         if (focusedColumn === 'artist') {
           onArtistSelect(match);
         } else {
@@ -204,6 +217,72 @@ function Browser({
     open,
     onClose,
   ]);
+
+  const columns = {
+    artist: {
+      items: artists,
+      onSelect: onArtistSelect,
+      ref: artistColumnRef,
+      selected: selectedArtist,
+    },
+    album: {
+      items: albums,
+      onSelect: onAlbumSelect,
+      ref: albumColumnRef,
+      selected: selectedAlbum,
+    },
+  };
+
+  /** The row the arrow keys are on: the selected one, until they move. */
+  const activeRowOf = (column: 'artist' | 'album') => {
+    const { items, selected } = columns[column];
+    const row =
+      activeRows[column] ?? (selected ? items.indexOf(selected) + 1 : 0);
+    return Math.min(row, items.length);
+  };
+
+  const handleColumnBlur = (column: 'artist' | 'album') => {
+    setActiveRows((prev) => ({ ...prev, [column]: null }));
+    setFocusedColumn(null);
+    typeAheadBufferRef.current = '';
+  };
+
+  const handleColumnKeyDown = (
+    column: 'artist' | 'album',
+    e: React.KeyboardEvent,
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const { items, onSelect, ref, selected } = columns[column];
+    const activeRow = activeRowOf(column);
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const item = activeRow === 0 ? null : items[activeRow - 1];
+      onSelect(item === selected ? null : item);
+      return;
+    }
+    const pageSize = Math.max(
+      Math.floor((ref.current?.clientHeight ?? 0) / BROWSER_ROW_HEIGHT) - 1,
+      1,
+    );
+    const next = indexAfterKey(e.key, activeRow, items.length + 1, pageSize);
+    if (next === null) return;
+    e.preventDefault();
+    setActiveRows((prev) => ({ ...prev, [column]: next }));
+    document
+      .getElementById(`browser-${column}-${next}`)
+      ?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const itemClassName = (
+    column: 'artist' | 'album',
+    row: number,
+    selected: boolean,
+  ) =>
+    `browser-item${selected ? ' browser-item-selected' : ''}${
+      focusedColumn === column && activeRowOf(column) === row
+        ? ' browser-item-active'
+        : ''
+    }`;
 
   // Resize handle logic — suppresses reveal transition while dragging
   const handleResizeMouseDown = useCallback(
@@ -247,38 +326,53 @@ function Browser({
       <div ref={browserPanelRef} className="browser-panel">
         <div className="browser-columns">
           {/* Album Artist column */}
-          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
           <div
             ref={artistColumnRef}
+            aria-activedescendant={`browser-artist-${activeRowOf('artist')}`}
+            aria-label="Artists"
             className={`browser-column${focusedColumn === 'artist' ? ' browser-column-focused' : ''}`}
             data-testid="browser-artist-column"
+            onBlur={() => handleColumnBlur('artist')}
+            onFocus={() => setFocusedColumn('artist')}
+            onKeyDown={(e) => handleColumnKeyDown('artist', e)}
             onMouseDown={() => {
               setFocusedColumn('artist');
               typeAheadBufferRef.current = '';
             }}
             role="listbox"
+            tabIndex={0}
           >
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus */}
             <div
               aria-selected={selectedArtist === null}
-              className={`browser-item${selectedArtist === null ? ' browser-item-selected' : ''}`}
+              className={itemClassName('artist', 0, selectedArtist === null)}
               data-testid="browser-artist-all"
-              onClick={() => onArtistSelect(null)}
+              id="browser-artist-0"
+              onClick={() => {
+                setActiveRows((prev) => ({ ...prev, artist: 0 }));
+                onArtistSelect(null);
+              }}
               role="option"
             >
               All Album Artists ({artists.length})
             </div>
-            {artists.map((artist) => (
+            {artists.map((artist, index) => (
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
               <div
                 key={artist}
                 aria-selected={selectedArtist === artist}
-                className={`browser-item${selectedArtist === artist ? ' browser-item-selected' : ''}`}
+                className={itemClassName(
+                  'artist',
+                  index + 1,
+                  selectedArtist === artist,
+                )}
                 data-artist={artist}
                 data-testid="browser-artist-item"
-                onClick={() =>
-                  onArtistSelect(selectedArtist === artist ? null : artist)
-                }
+                id={`browser-artist-${index + 1}`}
+                onClick={() => {
+                  setActiveRows((prev) => ({ ...prev, artist: index + 1 }));
+                  onArtistSelect(selectedArtist === artist ? null : artist);
+                }}
                 role="option"
               >
                 {artist}
@@ -287,38 +381,53 @@ function Browser({
           </div>
 
           {/* Album column */}
-          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
           <div
             ref={albumColumnRef}
+            aria-activedescendant={`browser-album-${activeRowOf('album')}`}
+            aria-label="Albums"
             className={`browser-column${focusedColumn === 'album' ? ' browser-column-focused' : ''}`}
             data-testid="browser-album-column"
+            onBlur={() => handleColumnBlur('album')}
+            onFocus={() => setFocusedColumn('album')}
+            onKeyDown={(e) => handleColumnKeyDown('album', e)}
             onMouseDown={() => {
               setFocusedColumn('album');
               typeAheadBufferRef.current = '';
             }}
             role="listbox"
+            tabIndex={0}
           >
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus */}
             <div
               aria-selected={selectedAlbum === null}
-              className={`browser-item${selectedAlbum === null ? ' browser-item-selected' : ''}`}
+              className={itemClassName('album', 0, selectedAlbum === null)}
               data-testid="browser-album-all"
-              onClick={() => onAlbumSelect(null)}
+              id="browser-album-0"
+              onClick={() => {
+                setActiveRows((prev) => ({ ...prev, album: 0 }));
+                onAlbumSelect(null);
+              }}
               role="option"
             >
               All Albums ({albums.length})
             </div>
-            {albums.map((album) => (
+            {albums.map((album, index) => (
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
               <div
                 key={album}
                 aria-selected={selectedAlbum === album}
-                className={`browser-item${selectedAlbum === album ? ' browser-item-selected' : ''}`}
+                className={itemClassName(
+                  'album',
+                  index + 1,
+                  selectedAlbum === album,
+                )}
                 data-album={album}
                 data-testid="browser-album-item"
-                onClick={() =>
-                  onAlbumSelect(selectedAlbum === album ? null : album)
-                }
+                id={`browser-album-${index + 1}`}
+                onClick={() => {
+                  setActiveRows((prev) => ({ ...prev, album: index + 1 }));
+                  onAlbumSelect(selectedAlbum === album ? null : album);
+                }}
                 role="option"
               >
                 {album}

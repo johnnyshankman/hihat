@@ -193,6 +193,26 @@ interface DarwinMenuItemConstructorOptions extends MenuItemConstructorOptions {
   submenu?: DarwinMenuItemConstructorOptions[] | Menu;
 }
 
+const zoomIn = () => {
+  const focusedWindow = BrowserWindow.getFocusedWindow();
+  if (focusedWindow) {
+    const currentZoom = focusedWindow.webContents.getZoomFactor();
+    focusedWindow.webContents.setZoomFactor(currentZoom + 0.1);
+  }
+};
+
+/** Plus is Shift+= on most keyboards, so Cmd+= has to zoom in as well. */
+const zoomInItems: MenuItemConstructorOptions[] = [
+  { label: 'zoom in', accelerator: 'CmdOrCtrl+Plus', click: zoomIn },
+  {
+    label: 'zoom in',
+    accelerator: 'CmdOrCtrl+=',
+    acceleratorWorksWhenHidden: true,
+    click: zoomIn,
+    visible: false,
+  },
+];
+
 export default class MenuBuilder {
   mainWindow: BrowserWindow;
 
@@ -232,6 +252,33 @@ export default class MenuBuilder {
         },
       ]).popup({ window: this.mainWindow });
     });
+  }
+
+  findItem(): MenuItemConstructorOptions {
+    return {
+      label: 'find',
+      accelerator: 'CmdOrCtrl+F',
+      click: () => {
+        this.mainWindow.webContents.send('ui:find');
+      },
+    };
+  }
+
+  /**
+   * Space is shown here but handled in the windows themselves (see
+   * isPlayPauseKey), which know whether it's being typed or pressing a
+   * focused button. The menu only acts on a click, or it could toggle twice.
+   */
+  playPauseItem(): MenuItemConstructorOptions {
+    return {
+      label: 'play/pause',
+      accelerator: 'Space',
+      registerAccelerator: false,
+      click: (_item, _window, event) => {
+        if (event?.triggeredByAccelerator) return;
+        this.mainWindow.webContents.send('playback:playPause');
+      },
+    };
   }
 
   buildDarwinTemplate(): MenuItemConstructorOptions[] {
@@ -298,6 +345,8 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
           accelerator: 'Command+A',
           selector: 'selectAll:',
         },
+        { type: 'separator' },
+        this.findItem(),
       ],
     };
     const subMenuViewDev: MenuItemConstructorOptions = {
@@ -345,17 +394,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
             this.mainWindow.webContents.toggleDevTools();
           },
         },
-        {
-          label: 'zoom in',
-          accelerator: 'CmdOrCtrl+Plus',
-          click: () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            if (focusedWindow) {
-              const currentZoom = focusedWindow.webContents.getZoomFactor();
-              focusedWindow.webContents.setZoomFactor(currentZoom + 0.1);
-            }
-          },
-        },
+        ...zoomInItems,
         {
           label: 'zoom out',
           accelerator: 'CmdOrCtrl+-',
@@ -403,17 +442,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
             this.mainWindow.webContents.send('ui:openSettings');
           },
         },
-        {
-          label: 'zoom in',
-          accelerator: 'CmdOrCtrl+Plus',
-          click: () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            if (focusedWindow) {
-              const currentZoom = focusedWindow.webContents.getZoomFactor();
-              focusedWindow.webContents.setZoomFactor(currentZoom + 0.1);
-            }
-          },
-        },
+        ...zoomInItems,
         {
           label: 'zoom out',
           accelerator: 'CmdOrCtrl+-',
@@ -453,6 +482,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
     const subMenuPlayback: MenuItemConstructorOptions = {
       label: 'Playback',
       submenu: [
+        this.playPauseItem(),
         {
           label: 'next',
           accelerator: 'CmdOrCtrl+Right',
@@ -485,7 +515,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
         { type: 'separator' },
         {
           label: 'toggle shuffle',
-          accelerator: 'CmdOrCtrl+=',
+          accelerator: 'CmdOrCtrl+Shift+S',
           click: () => {
             this.mainWindow.webContents.send('playback:toggleShuffle');
           },
@@ -567,6 +597,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
                   },
                 },
                 { type: 'separator' } as any,
+                this.findItem(),
                 {
                   label: 'toggle sidebar',
                   accelerator: 'Ctrl+S',
@@ -592,6 +623,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
                   },
                 },
                 { type: 'separator' } as any,
+                this.findItem(),
                 {
                   label: 'toggle sidebar',
                   accelerator: 'CmdOrCtrl+S',
@@ -605,20 +637,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
                     this.mainWindow.webContents.send('ui:openSettings');
                   },
                 },
-                {
-                  label: 'zoom in',
-                  accelerator: 'CmdOrCtrl+Plus',
-                  click: () => {
-                    const focusedWindow = BrowserWindow.getFocusedWindow();
-                    if (focusedWindow) {
-                      const currentZoom =
-                        focusedWindow.webContents.getZoomFactor();
-                      focusedWindow.webContents.setZoomFactor(
-                        currentZoom + 0.1,
-                      );
-                    }
-                  },
-                },
+                ...zoomInItems,
                 {
                   label: 'zoom out',
                   accelerator: 'CmdOrCtrl+-',
@@ -648,6 +667,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
       {
         label: 'Playback',
         submenu: [
+          this.playPauseItem(),
           {
             label: 'next',
             accelerator: 'Ctrl+Right',
@@ -680,7 +700,7 @@ Duration: ${stats.totalDurationHours.toFixed(1)} hours`,
           { type: 'separator' },
           {
             label: 'toggle shuffle',
-            accelerator: 'CmdOrCtrl+=',
+            accelerator: 'CmdOrCtrl+Shift+S',
             click: () => {
               this.mainWindow.webContents.send('playback:toggleShuffle');
             },

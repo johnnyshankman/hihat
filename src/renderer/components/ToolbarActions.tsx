@@ -39,6 +39,7 @@ export default function ToolbarActions({
       <Tooltip title={showSearch ? 'Close search' : 'Search'}>
         <IconButton
           aria-label="Show/Hide search"
+          data-testid="search-toggle"
           onClick={onSearchToggle}
           size="small"
           sx={{

@@ -4,6 +4,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import { useDebouncedValue } from '../utils/hooks';
 import { hoverTransition } from '../styles/motion';
+import focusByTestId from '../utils/focusByTestId';
 
 interface SearchBarProps {
   initialValue: string;
@@ -52,6 +53,7 @@ function SearchBar({
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           onClose();
+          focusByTestId('search-toggle');
         }
       }}
       placeholder={placeholder}

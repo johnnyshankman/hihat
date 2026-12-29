@@ -33,12 +33,16 @@ function VolumeControl() {
       <Slider
         aria-label="Volume"
         data-testid="volume-slider"
+        getAriaValueText={(value) => `${Math.round(value * 100)}%`}
         max={1}
         onChange={slider.onChange}
         onChangeCommitted={slider.onChangeCommitted}
         size="small"
         step={0.01}
         sx={{
+          // First to go when there's no room, e.g. zoomed in. Muting and the
+          // volume shortcuts still work.
+          display: { xs: 'none', sm: 'inline-block' },
           width: 120,
           maxWidth: '100%',
           minWidth: 40,

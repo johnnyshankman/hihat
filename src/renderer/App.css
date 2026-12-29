@@ -74,7 +74,20 @@
   }
 }
 
-/* Honor the OS "Reduce motion" setting across the whole renderer. */
+/*
+ * Honor the OS "Reduce motion" setting across the whole renderer, and
+ * hihat's own (set on the root element in App.tsx). Keep the two in sync.
+ */
+:root[data-reduce-motion] *,
+:root[data-reduce-motion] *::before,
+:root[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

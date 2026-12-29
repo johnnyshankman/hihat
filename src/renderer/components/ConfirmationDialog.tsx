@@ -24,8 +24,6 @@ interface ConfirmationDialogProps {
     | 'warning';
   onConfirm: () => void;
   onCancel: () => void;
-  /** Start focus on Cancel, so a stray Enter can't confirm a big loss. */
-  focusCancel?: boolean;
 }
 
 export default function ConfirmationDialog({
@@ -37,8 +35,9 @@ export default function ConfirmationDialog({
   confirmButtonColor = 'primary',
   onConfirm,
   onCancel,
-  focusCancel = false,
 }: ConfirmationDialogProps) {
+  // Start focus on Cancel, so a stray Enter can't confirm a loss.
+  const focusCancel = confirmButtonColor === 'error';
   return (
     <Dialog
       aria-describedby="confirmation-dialog-description"

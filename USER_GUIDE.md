@@ -73,7 +73,7 @@ Three built-in smart playlists update automatically:
 * **Most Played** — your 50 most played tracks
 
 **Managing playlists:**
-Right-click any user-created playlist in the sidebar to **Rename** or **Delete** it.
+Right-click any user-created playlist in the sidebar to **Rename** or **Delete** it, or use the **…** button that appears when you point at it.
 
 ![hihat playlist selection dialog after right-clicking a track and choosing Add to Playlist](screenshots/usage-add-to-playlist.png)
 
@@ -81,13 +81,13 @@ Right-click any user-created playlist in the sidebar to **Rename** or **Delete**
 
 The toolbar at the top of the track list holds all the tools for finding and organizing music: a search button, a browser button, and a notification button, all grouped at the right edge of the toolbar.
 
-**Search:** Click the search button in the toolbar (or just start typing when focused on the library) to filter tracks by title, artist, album, or genre.
+**Search:** Click the search button in the toolbar (or press `Cmd+F`) to filter tracks by title, artist, album, or genre.
 
-**Browser:** Click the browser button in the toolbar (next to search) to open the Browser panel at the top of the track list. It has two columns — Album Artist and Album — so you can drill down by artist and then by album. Click any item to filter; click it again to deselect.
+**Browser:** Click the browser button in the toolbar (next to search) to open the Browser panel at the top of the track list. It has two columns — Album Artist and Album — so you can drill down by artist and then by album. Click any item to filter; click it again to deselect. From the keyboard, move with the arrow keys, press Return to filter, or type a name to jump to it.
 
 **Sorting:** Click any column header to sort ascending or descending.
 
-**Column visibility:** Right-click any column header to show or hide columns (Title, Artist, Album, Album Artist, Genre, Time, Play Count, Date Added, Last Played, Disc).
+**Columns:** Drag a column header to move it, or drag its edge to resize it. Right-click any header to show or hide columns (Title, Artist, Album, Album Artist, Genre, Time, Play Count, Date Added, Last Played, Disc), move the column left or right, or reset its width.
 
 ![hihat library with search bar active and Browser panel open at the top](screenshots/usage-search-artist-browser.png)
 
@@ -102,6 +102,8 @@ Click the **bell button** in the toolbar (at the far right, next to the browser 
 ## Mini Player
 
 Click the album art in the player bar to open the Mini Player — a compact floating window that stays on top of other apps. It displays the album art as a full background with playback controls overlaid at the bottom. All controls work: play/pause, skip, previous, seek, volume, shuffle, and repeat.
+
+To go back to the main window, click the **arrows button** at the top left, press `Escape`, or double-click the artwork.
 
 ![hihat Mini Player floating window showing album art with playback controls overlay](screenshots/usage-mini-player.png)
 
@@ -152,6 +154,7 @@ Click the gear icon in the sidebar to open the Settings drawer:
 * **Rescan** — scan your existing library folder for new or changed files
 * **Back Up** — incremental backup to any external drive (only copies new and changed files)
 * **Appearance** — toggle between Dark and Light themes
+* **Reduce Motion** — turn off animations and scrolling song titles. hihat also does this by itself when Reduce Motion is on in macOS
 * **Column Visibility** — show or hide table columns (also available by right-clicking any column header)
 * **Reset** — start fresh by clearing play counts, playlists, and settings. Your music files are never touched.
 
@@ -161,14 +164,30 @@ Click the gear icon in the sidebar to open the Settings drawer:
 
 | Action | Shortcut |
 |--------|----------|
+| Play / Pause | `Space` |
 | Next Track | `Cmd+Right` |
 | Previous Track | `Cmd+Left` |
 | Volume Up | `Cmd+Up` |
 | Volume Down | `Cmd+Down` |
-| Toggle Shuffle | `Cmd+=` |
+| Toggle Shuffle | `Cmd+Shift+S` |
 | Toggle Repeat | `Cmd+R` |
 | Toggle Sidebar | `Cmd+S` |
+| Find | `Cmd+F` |
+| Zoom In | `Cmd+=` |
+| Zoom Out | `Cmd+-` |
 | Toggle Full Screen | `Ctrl+Cmd+F` |
+
+Everything in hihat also works without a mouse. Press `Tab` to move between controls, then use these keys in a list of songs:
+
+| Action | Key |
+|--------|-----|
+| Move to another song | `Up` / `Down`, `Page Up` / `Page Down`, `Home` / `End` |
+| Select more songs | `Shift` with any of the keys above |
+| Select all songs | `Cmd+A` |
+| Play the song | `Return` |
+| Open the right-click menu | `Shift+F10` |
+
+`Shift+F10` also opens the menu for a column header. On most Mac keyboards, hold `fn` too.
 
 hihat also responds to **media keys** on your keyboard and **Bluetooth headphones**, and integrates with the **macOS Now Playing** widget for play/pause, skip, and previous controls.
 

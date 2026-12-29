@@ -9,7 +9,7 @@ export const playerSliderSx: SxProps<Theme> = {
   '& .MuiSlider-thumb': {
     height: 9,
     width: 9,
-    '&:hover, &.Mui-focusVisible': {
+    '&:hover:not(.Mui-focusVisible)': {
       boxShadow: '0 0 0 4px rgba(255, 255, 255, 0.08)',
     },
     '&.Mui-active': {

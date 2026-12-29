@@ -59,7 +59,11 @@ export default function PositionDisplay({
         {formattedSeekPosition}
       </Typography>
       <Slider
+        aria-label="Seek"
         disabled={disabled}
+        getAriaValueText={(value) =>
+          `${formatDuration(value)} of ${formatDuration(duration)}`
+        }
         max={duration}
         onChange={slider.onChange}
         onChangeCommitted={slider.onChangeCommitted}

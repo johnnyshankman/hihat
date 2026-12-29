@@ -1,15 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   Box,
+  ButtonBase,
   Typography,
   IconButton,
   Paper,
   Stack,
   Tooltip,
-  useTheme,
+  useMediaQuery,
 } from '@mui/material';
 import { PlayArrow, Pause, Speaker } from '@mui/icons-material';
-import Marquee from 'react-fast-marquee';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import MusicNoteIcon from '@mui/icons-material/MusicNote';
 import MaterialSymbolIcon from './MaterialSymbolIcon';
@@ -22,16 +22,26 @@ import { getSettingsSnapshot, usePlaylists, useSettings } from '../queries';
 import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
 import PositionDisplay from './PositionDisplay';
 import AudioOutputPopover from './AudioOutputPopover';
+import ScrollingText, { useOverflow } from './ScrollingText';
 import VolumeControl from './VolumeControl';
 import {
   mutedIconButtonSx,
   toggleIconButtonSx,
 } from '../styles/iconButtonStyles';
 import { fadeIn, hoverTransition } from '../styles/motion';
+import usePlayPauseKey from '../hooks/usePlayPauseKey';
 import silenceAudio from '../assets/silence.mp3';
+
+// Stable identity, so the key listener is only added once.
+const togglePlayback = () => {
+  const { currentTrack, paused, setPaused } =
+    useSettingsAndPlaybackStore.getState();
+  if (currentTrack) setPaused(!paused);
+};
 
 // Album art placeholder component
 function AlbumArtPlaceholder() {
+  const paused = useSettingsAndPlaybackStore((state) => state.paused);
   return (
     <Box
       sx={{
@@ -52,6 +62,7 @@ function AlbumArtPlaceholder() {
           width: '30%',
           height: '30%',
           animation: 'pulse 2s infinite ease-in-out',
+          animationPlayState: paused ? 'paused' : 'running',
           '@keyframes pulse': {
             '0%, 100%': {
               transform: 'translateY(0)',
@@ -202,17 +213,17 @@ export default function Player() {
 
   // local state
   const [albumArt, setAlbumArt] = useState<string | null>(null);
-  const [isTitleScrolling, setIsTitleScrolling] = useState(false);
-  const [isArtistAlbumScrolling, setIsArtistAlbumScrolling] = useState(false);
   const [outputAnchorEl, setOutputAnchorEl] = useState<HTMLElement | null>(
     null,
   );
-  // Refs for title and artist+album text elements
-  const titleRef = useRef<HTMLDivElement>(null);
-  const titleRef2 = useRef<HTMLDivElement>(null);
-  const artistAlbumRef = useRef<HTMLDivElement>(null);
-  const artistAlbumRef2 = useRef<HTMLDivElement>(null);
-  const trackInfoRef = useRef<HTMLDivElement>(null);
+  const title = currentTrack?.title ?? '';
+  const artistAlbum = currentTrack
+    ? `${currentTrack.artist} • ${currentTrack.album}`
+    : '';
+  const titleOverflow = useOverflow(title);
+  const artistAlbumOverflow = useOverflow(artistAlbum);
+  const systemReducesMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const reduceMotion = useSettings().data?.reduceMotion || systemReducesMotion;
 
   // Get the setCurrentView function from the UI store
   const setCurrentView = useUIStore((state) => state.setCurrentView);
@@ -223,8 +234,6 @@ export default function Player() {
   const getBrowserFilter = useLibraryStore((state) => state.getBrowserFilter);
   const selectPlaylist = useLibraryStore((state) => state.selectPlaylist);
   const setSearchFilter = useLibraryStore((state) => state.setSearchFilter);
-
-  const theme = useTheme();
 
   // Fetch album art when current track changes
   useEffect(() => {
@@ -295,6 +304,7 @@ export default function Player() {
       ),
       window.electron.player.onToggleRepeat(() => toggleRepeatMode()),
       window.electron.player.onToggleShuffle(() => toggleShuffleMode()),
+      window.electron.playback.onPlayPause(togglePlayback),
       window.electron.playback.onNext(() => skipToNextTrack()),
       window.electron.playback.onPrevious(() => skipToPreviousTrack()),
       window.electron.playback.onVolumeUp(() => stepVolume(0.1)),
@@ -312,6 +322,8 @@ export default function Player() {
     toggleShuffleMode,
     setPaused,
   ]);
+
+  usePlayPauseKey(togglePlayback);
 
   // Setup MediaSession API
   useEffect(() => {
@@ -410,7 +422,7 @@ export default function Player() {
       case 'off':
         return 'Repeat: Off';
       case 'track':
-        return 'Repeat: Current Track';
+        return 'Repeat: One Song';
       case 'all':
         return 'Repeat: All';
       default:
@@ -478,88 +490,6 @@ export default function Player() {
     }, 50);
   };
 
-  // Check if title text overflows its container
-  useEffect(() => {
-    const checkTitleOverflow = () => {
-      // Try to measure from the static ref first
-      if (titleRef.current) {
-        const isOverflowing =
-          titleRef.current.scrollWidth > titleRef.current.clientWidth;
-        setIsTitleScrolling(isOverflowing);
-        return;
-      }
-
-      // If marquee is showing, measure the text width against the track-info
-      // container directly. (The previous parentElement.parentElement.parentElement
-      // chain landed inside react-fast-marquee's internal `.rfm-marquee` flex
-      // wrapper, which is at least 2x the single-child width — so the check
-      // was effectively always false.)
-      if (titleRef2.current && trackInfoRef.current) {
-        const textWidth = titleRef2.current.scrollWidth;
-        const containerWidth = trackInfoRef.current.clientWidth;
-        setIsTitleScrolling(textWidth > containerWidth);
-      }
-    };
-
-    checkTitleOverflow();
-
-    // Create a ResizeObserver to watch for size changes on the Typography parent container
-    const resizeObserver = new ResizeObserver(checkTitleOverflow);
-
-    // Observe the Track Info Box which always resizes with the window
-    const typographyContainer = trackInfoRef.current;
-    if (typographyContainer) {
-      resizeObserver.observe(typographyContainer);
-    }
-
-    return () => {
-      if (typographyContainer) {
-        resizeObserver.unobserve(typographyContainer);
-      }
-    };
-  }, [currentTrack?.title]);
-
-  // Check if artist+album text overflows its container
-  useEffect(() => {
-    const checkArtistAlbumOverflow = () => {
-      // Try to measure from the static ref first
-      if (artistAlbumRef.current) {
-        const isOverflowing =
-          artistAlbumRef.current.scrollWidth >
-          artistAlbumRef.current.clientWidth;
-        setIsArtistAlbumScrolling(isOverflowing);
-        return;
-      }
-
-      // If marquee is showing, measure against the track-info container
-      // directly. See note in the title effect for why the previous
-      // parentElement traversal was wrong.
-      if (artistAlbumRef2.current && trackInfoRef.current) {
-        const textWidth = artistAlbumRef2.current.scrollWidth;
-        const containerWidth = trackInfoRef.current.clientWidth;
-        setIsArtistAlbumScrolling(textWidth > containerWidth);
-      }
-    };
-
-    checkArtistAlbumOverflow();
-
-    // Observe the Track Info Box which always resizes with the window.
-    // (Previously this resolved to a different element depending on which
-    // ref was populated at effect-mount time, leaving a stale observer
-    // target after state flips.)
-    const resizeObserver = new ResizeObserver(checkArtistAlbumOverflow);
-    const typographyContainer = trackInfoRef.current;
-    if (typographyContainer) {
-      resizeObserver.observe(typographyContainer);
-    }
-
-    return () => {
-      if (typographyContainer) {
-        resizeObserver.unobserve(typographyContainer);
-      }
-    };
-  }, [currentTrack?.artist, currentTrack?.album]);
-
   return (
     <Paper
       elevation={0}
@@ -583,7 +513,12 @@ export default function Player() {
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: '1fr auto 1fr',
+          // Zoomed in far enough, centering the controls would leave no room
+          // for the title. Give it everything the controls don't need.
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr) auto auto',
+            sm: '1fr auto 1fr',
+          },
           alignItems: 'center',
           pl: 1,
           pr: 1,
@@ -612,19 +547,29 @@ export default function Player() {
             placement="top"
             title={currentTrack ? 'Open MiniPlayer' : ''}
           >
-            <Box
-              onClick={currentTrack ? openMiniPlayer : undefined}
+            <ButtonBase
+              aria-label="Open mini player"
+              data-testid="open-mini-player"
+              disabled={!currentTrack}
+              disableRipple
+              onClick={openMiniPlayer}
               sx={{
                 height: '100%',
-                mr: 2,
+                mr: 1.5,
                 borderRadius: '4px',
                 aspectRatio: '1/1',
-                cursor: currentTrack ? 'pointer' : 'default',
                 position: 'relative',
                 flexShrink: 0,
                 '&:hover .overlay': {
                   opacity: 1,
                   transition: hoverTransition.enter('opacity'),
+                },
+                // The artwork would cover a ring on the button itself.
+                '&.Mui-focusVisible': { outline: 'none' },
+                '&.Mui-focusVisible .overlay': {
+                  opacity: 1,
+                  outline: '2px solid #fff',
+                  outlineOffset: '-2px',
                 },
               }}
             >
@@ -652,97 +597,73 @@ export default function Player() {
                   <OpenInNewIcon sx={{ color: 'white' }} />
                 </Box>
               )}
-            </Box>
+            </ButtonBase>
           </Tooltip>
 
           {/* Track info */}
-          <Box
-            ref={trackInfoRef}
-            sx={{
-              flex: 1,
-              minWidth: 0,
-              overflow: 'hidden',
-              display: { xs: 'none', sm: 'block' },
-            }}
-          >
+          <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden', pl: 0.5 }}>
             {currentTrack ? (
               <>
                 <Tooltip
                   arrow
                   placement="top"
                   title={
-                    playbackSource
-                      ? `Scroll to song in ${sourcePlaylist ? 'playlist' : 'library'}`
-                      : ''
+                    <>
+                      {titleOverflow.overflows && <div>{title}</div>}
+                      Scroll to song in{' '}
+                      {sourcePlaylist ? 'playlist' : 'library'}
+                    </>
                   }
                 >
-                  <Typography
-                    component="div"
+                  <ButtonBase
+                    aria-label={`${title}, show current song`}
                     data-testid="now-playing-title"
+                    disableRipple
                     onClick={handleTrackTitleClick}
                     sx={{
-                      cursor: playbackSource ? 'pointer' : 'default',
                       '&:hover': {
-                        textDecoration: playbackSource ? 'underline' : 'none',
-                        color: playbackSource ? 'primary.main' : 'inherit',
+                        textDecoration: 'underline',
+                        color: 'primary.main',
                         transition: hoverTransition.enter('color'),
                       },
+                      // Inside, where the box around it can't cut it off.
+                      '&.Mui-focusVisible': { outlineOffset: '-2px' },
+                      borderRadius: '4px',
+                      display: 'block',
+                      maxWidth: 'calc(100% + 4px)',
+                      // Room for the focus ring, with the text still in line
+                      // with the artist below.
+                      ml: '-4px',
+                      px: '4px',
+                      textAlign: 'left',
                       transition: hoverTransition.leave('color'),
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      width: 'fit-content',
-                      maxWidth: '100%',
-                      userSelect: 'none',
+                      typography: 'body1',
                     }}
-                    variant="body1"
                   >
-                    {isTitleScrolling ? (
-                      <Marquee
-                        gradient
-                        gradientColor={theme.palette.background.default}
-                        gradientWidth={10}
-                        speed={30}
-                      >
-                        <div ref={titleRef2}>
-                          {currentTrack.title}&nbsp;&nbsp;•&nbsp;&nbsp;
-                        </div>
-                      </Marquee>
-                    ) : (
-                      <div ref={titleRef}>{currentTrack.title}</div>
-                    )}
+                    <ScrollingText
+                      still={paused || reduceMotion}
+                      text={title}
+                      textOverflow={titleOverflow}
+                    />
+                  </ButtonBase>
+                </Tooltip>
+                <Tooltip
+                  arrow
+                  title={artistAlbumOverflow.overflows ? artistAlbum : ''}
+                >
+                  <Typography
+                    color="textSecondary"
+                    component="div"
+                    sx={{ fontWeight: '500', userSelect: 'none' }}
+                    variant="body2"
+                  >
+                    <ScrollingText
+                      still={paused || reduceMotion}
+                      text={artistAlbum}
+                      textOverflow={artistAlbumOverflow}
+                    />
                   </Typography>
                 </Tooltip>
-                <Typography
-                  color="textSecondary"
-                  component="div"
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    fontWeight: '500',
-                    userSelect: 'none',
-                  }}
-                  variant="body2"
-                >
-                  {isArtistAlbumScrolling ? (
-                    <Marquee
-                      gradient
-                      gradientColor={theme.palette.background.default}
-                      gradientWidth={10}
-                      speed={30}
-                    >
-                      <div ref={artistAlbumRef2}>
-                        {currentTrack.artist} • {currentTrack.album}
-                        &nbsp;&nbsp;•&nbsp;&nbsp;
-                      </div>
-                    </Marquee>
-                  ) : (
-                    <div ref={artistAlbumRef}>
-                      {currentTrack.artist} • {currentTrack.album}
-                    </div>
-                  )}
-                </Typography>
               </>
             ) : (
               <Typography color="textSecondary" variant="body1">
@@ -778,6 +699,8 @@ export default function Player() {
             <Tooltip arrow placement="top" title={getShuffleTooltipText()}>
               <span>
                 <IconButton
+                  aria-label="Shuffle"
+                  aria-pressed={shuffleMode}
                   data-shuffle-mode={shuffleMode ? 'on' : 'off'}
                   data-testid="shuffle-button"
                   disabled={!currentTrack}
@@ -799,6 +722,7 @@ export default function Player() {
             >
               <span>
                 <IconButton
+                  aria-label="Previous"
                   data-testid="skip-previous-button"
                   disabled={!currentTrack}
                   onClick={skipToPreviousTrack}
@@ -820,6 +744,7 @@ export default function Player() {
             <Tooltip arrow placement="top" title={paused ? 'Play' : 'Pause'}>
               <span>
                 <IconButton
+                  aria-label={paused ? 'Play' : 'Pause'}
                   disabled={!currentTrack}
                   disableRipple={false}
                   onClick={() => setPaused(!paused)}
@@ -854,6 +779,7 @@ export default function Player() {
             <Tooltip arrow placement="top" title={canGoNext ? 'Next' : ''}>
               <span>
                 <IconButton
+                  aria-label="Next"
                   data-testid="skip-next-button"
                   disabled={!canGoNext}
                   onClick={skipToNextTrack}
@@ -875,6 +801,7 @@ export default function Player() {
             <Tooltip arrow placement="top" title={getRepeatTooltipText()}>
               <span>
                 <IconButton
+                  aria-label={getRepeatTooltipText()}
                   data-repeat-mode={repeatMode}
                   data-testid="repeat-button"
                   disabled={!currentTrack}
@@ -906,6 +833,8 @@ export default function Player() {
         >
           <Tooltip arrow placement="bottom" title="Audio output device">
             <IconButton
+              aria-expanded={Boolean(outputAnchorEl)}
+              aria-haspopup="menu"
               aria-label="Audio output device"
               data-testid="output-device-toggle"
               onClick={(e) => setOutputAnchorEl(e.currentTarget)}

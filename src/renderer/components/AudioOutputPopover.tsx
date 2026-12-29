@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   Box,
-  List,
-  ListItemButton,
   ListItemIcon,
   ListItemText,
+  MenuItem,
+  MenuList,
   Popover,
   Typography,
 } from '@mui/material';
@@ -138,16 +138,24 @@ export default function AudioOutputPopover({
             Output device selection isn&apos;t supported here.
           </Typography>
         ) : (
-          <List data-testid="output-device-list" dense disablePadding>
+          <MenuList
+            aria-label="Audio output"
+            autoFocusItem
+            data-testid="output-device-list"
+            dense
+            disablePadding
+          >
             {devices.map((device) => {
               const selected = device.deviceId === currentDeviceId;
               return (
-                <ListItemButton
+                <MenuItem
                   key={device.deviceId || 'default'}
+                  aria-checked={selected}
                   data-selected={selected ? 'true' : 'false'}
                   data-testid={`output-device-option-${device.deviceId || 'default'}`}
                   disabled={switching}
                   onClick={() => handleSelect(device)}
+                  role="menuitemradio"
                   selected={selected}
                   sx={{
                     py: 0,
@@ -158,10 +166,10 @@ export default function AudioOutputPopover({
                     {selected ? <CheckIcon fontSize="small" /> : null}
                   </ListItemIcon>
                   <ListItemText primary={device.label} />
-                </ListItemButton>
+                </MenuItem>
               );
             })}
-          </List>
+          </MenuList>
         )}
       </Box>
     </Popover>

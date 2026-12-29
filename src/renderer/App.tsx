@@ -24,6 +24,10 @@ import './App.css';
 const reconcilePlaybackWithLibrary = () =>
   useSettingsAndPlaybackStore.getState().reconcileWithLibrary();
 
+/** App.css turns animations off while this is set. */
+const applyReduceMotion = (reduceMotion: boolean) =>
+  document.documentElement.toggleAttribute('data-reduce-motion', reduceMotion);
+
 const isMiniPlayerWindow =
   new URLSearchParams(window.location.search).get('miniPlayer') === 'true';
 
@@ -37,7 +41,11 @@ function MiniPlayerApp() {
   useEffect(() => {
     window.electron.settings
       .get()
-      .then((s) => setTheme(s.theme))
+      .then((s) => {
+        setTheme(s.theme);
+        applyReduceMotion(s.reduceMotion);
+        return s;
+      })
       .catch(() => {});
   }, []);
   const themeToProvide = theme === 'light' ? lightTheme : darkTheme;
@@ -87,6 +95,11 @@ function ThemedAppContent() {
         .showNotification('Failed to load settings', 'error');
     }
   }, [settingsError]);
+
+  const reduceMotion = settings?.reduceMotion ?? false;
+  useEffect(() => {
+    applyReduceMotion(reduceMotion);
+  }, [reduceMotion]);
 
   // Reconcile the audio engine's volume once useSettings settles. The
   // Gapless-5 player is constructed in initPlayer with a fallback

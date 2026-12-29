@@ -389,6 +389,10 @@ export function setupMiniPlayerHandlers(): void {
   registerIpcHandler('miniPlayer:close', async () => {
     try {
       closeMiniPlayerWindow();
+      if (!isTestHidden && mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+      }
     } catch (error) {
       console.error('Error closing mini player:', error);
     }
