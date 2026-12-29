@@ -22,7 +22,7 @@ import ImageIcon from '@mui/icons-material/Image';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import type { Track } from '../../types/dbTypes';
 import useTrackListKeyboard, {
   scrollRowIntoView,
@@ -92,7 +92,6 @@ function AlbumArtwork({ album, paused, size }: AlbumArtworkProps) {
   return (
     <div
       className={`album-art${coverState === 'fadingIn' || coverState === 'shown' ? ' album-art-ready' : ''}`}
-      role="gridcell"
       style={{ height: size, top: ALBUM_PADDING, width: size }}
     >
       {coverState !== 'shown' && (
@@ -145,36 +144,34 @@ function AlbumHeader({ album, layout, onOpenMenu, onPlay }: AlbumHeaderProps) {
       onContextMenu={(e) => onOpenMenu(album, e)}
       style={{ left: layout.artSize + ART_GAP, top: ALBUM_PADDING }}
     >
-      <div className="album-header-text" role="gridcell">
+      <div className="album-header-text">
         <h3 className="album-title" title={album.album}>
           {album.album}
         </h3>
         <div className="album-artist">{album.artist}</div>
         <div className="album-details">{details.join(' · ')}</div>
       </div>
-      <div className="album-header-actions" role="gridcell">
-        <Tooltip title="Play album">
-          <IconButton
-            aria-label={`Play ${album.album}`}
-            onClick={() => onPlay(tracks[0].id)}
-            size="small"
-            sx={mutedIconButtonSx}
-          >
-            <PlayArrowIcon sx={{ fontSize: 20 }} />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="More">
-          <IconButton
-            aria-haspopup="menu"
-            aria-label={`More options for ${album.album}`}
-            onClick={(e) => onOpenMenu(album, e)}
-            size="small"
-            sx={mutedIconButtonSx}
-          >
-            <MoreHorizIcon sx={{ fontSize: 20 }} />
-          </IconButton>
-        </Tooltip>
-      </div>
+      <Tooltip title="Play album">
+        <IconButton
+          aria-label={`Play ${album.album}`}
+          onClick={() => onPlay(tracks[0].id)}
+          size="small"
+          sx={mutedIconButtonSx}
+        >
+          <PlayArrowIcon sx={{ fontSize: 20 }} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="More">
+        <IconButton
+          aria-haspopup="menu"
+          aria-label={`More options for ${album.album}`}
+          onClick={(e) => onOpenMenu(album, e)}
+          size="small"
+          sx={mutedIconButtonSx}
+        >
+          <MoreHorizIcon sx={{ fontSize: 20 }} />
+        </IconButton>
+      </Tooltip>
     </div>
   );
 }
@@ -254,6 +251,18 @@ export default function AlbumView({
     // Artwork loads when its album mounts, so this is also how far ahead
     // covers are ready before they scroll into view.
     overscan: 10,
+    // Also keep the album with the focus, or scrolling would lose it.
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      const focused = containerRef.current
+        ?.querySelector(':focus')
+        ?.closest<HTMLElement>('[data-segment]')?.dataset.segment;
+      if (!focused) return indexes;
+      const index = Number(focused);
+      return index >= range.count || indexes.includes(index)
+        ? indexes
+        : [...indexes, index].sort((x, y) => x - y);
+    },
   });
 
   /** Where a song's row starts in the scrolled content, or null if absent. */
@@ -328,7 +337,7 @@ export default function AlbumView({
   );
   const selectedIdSet = new Set(selectedTrackIds);
   const virtualItems = virtualizer.getVirtualItems();
-  const { activateTrack, activeId, handleFocus, handleKeyDown, listRef } =
+  const { activateTrack, activeId, handleFocus, handleKeyDown } =
     useTrackListKeyboard({
       containerRef,
       onOpenMenu: onTrackContextMenu,
@@ -343,11 +352,17 @@ export default function AlbumView({
       selectedTrackIds: selectedIdSet,
       trackIds,
     });
-  const isActiveRendered = virtualItems.some(({ index }) =>
-    segments[index].rows.some(
-      (row) => row.kind === 'track' && row.track.id === activeId,
-    ),
-  );
+  const hasActive = ({ rows }: AlbumSegment) =>
+    rows.some((row) => row.kind === 'track' && row.track.id === activeId);
+  // A long album is several grids but one Tab stop: the one with the active
+  // song, else the first.
+  const tabStops = new Map<string, number>();
+  virtualItems.forEach(({ index }) => {
+    const { key } = segments[index].album;
+    if (!tabStops.has(key) || hasActive(segments[index])) {
+      tabStops.set(key, index);
+    }
+  });
 
   const openMenu = (album: AlbumGroup, e: React.MouseEvent) => {
     e.preventDefault();
@@ -400,18 +415,8 @@ export default function AlbumView({
           emptyState
         ) : (
           <div
-            ref={listRef as React.RefObject<HTMLDivElement>}
-            aria-activedescendant={
-              activeId && isActiveRendered ? trackRowId(activeId) : undefined
-            }
-            aria-label="Songs by album"
-            aria-multiselectable
             className="album-list"
-            onFocus={handleFocus}
-            onKeyDown={handleKeyDown}
-            role="grid"
             style={{ height: virtualizer.getTotalSize() }}
-            tabIndex={0}
           >
             {virtualItems.map((item) => {
               const segment = segments[item.index];
@@ -422,14 +427,15 @@ export default function AlbumView({
                   key={item.key}
                   aria-label={album.album}
                   className={`album-segment${isAlbumStart && item.index > 0 ? ' album-segment-divided' : ''}`}
-                  role="rowgroup"
+                  data-segment={item.index}
+                  role="group"
                   style={{
                     height: item.size,
                     transform: `translateY(${item.start}px)`,
                   }}
                 >
                   {isAlbumStart && (
-                    <div role="row">
+                    <>
                       <AlbumArtwork
                         album={album}
                         paused={virtualizer.isScrolling}
@@ -441,14 +447,32 @@ export default function AlbumView({
                         onOpenMenu={openMenu}
                         onPlay={onPlay}
                       />
-                    </div>
+                    </>
                   )}
                   <div
+                    aria-activedescendant={
+                      activeId && hasActive(segment)
+                        ? trackRowId(activeId)
+                        : undefined
+                    }
+                    aria-label={`Songs on ${album.album}`}
+                    aria-multiselectable
                     className="album-tracks"
+                    onFocus={(e) =>
+                      handleFocus(
+                        e,
+                        rows.flatMap((row) =>
+                          row.kind === 'track' ? [row.track.id] : [],
+                        ),
+                      )
+                    }
+                    onKeyDown={handleKeyDown}
+                    role="grid"
                     style={{
                       left: layout.stacked ? 0 : layout.artSize + ART_GAP - 8,
                       top: segmentRowsTop(segment, layout),
                     }}
+                    tabIndex={tabStops.get(album.key) === item.index ? 0 : -1}
                   >
                     {rows.map((row) => {
                       if (row.kind === 'disc') {

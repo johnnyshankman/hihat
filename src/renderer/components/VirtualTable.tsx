@@ -221,7 +221,7 @@ export default function VirtualTable({
     [rows],
   );
   const selectedIdSet = new Set(selectedTrackIds);
-  const { activateTrack, activeId, handleFocus, handleKeyDown, listRef } =
+  const { activateTrack, activeId, handleFocus, handleKeyDown } =
     useTrackListKeyboard({
       containerRef: scrollContainerRef,
       onOpenMenu: (trackId, trigger) => {
@@ -366,7 +366,6 @@ export default function VirtualTable({
       >
         {rows.length > 0 ? (
           <table
-            ref={listRef as React.RefObject<HTMLTableElement>}
             aria-activedescendant={
               activeId && isActiveRendered ? trackRowId(activeId) : undefined
             }
@@ -374,7 +373,7 @@ export default function VirtualTable({
             aria-multiselectable
             aria-rowcount={rows.length + 1}
             className={`vt-table${mountedEmptyRef.current ? ' vt-table-enter' : ''}`}
-            onFocus={handleFocus}
+            onFocus={(e) => handleFocus(e)}
             onKeyDown={handleKeyDown}
             role="grid"
             style={{ width: Math.max(totalColumnWidth + fillerWidth, 100) }}

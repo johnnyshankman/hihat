@@ -113,7 +113,7 @@ e2e/                        # Playwright E2E tests
 - Album edits apply to the whole album, even when a filter hides some of its songs.
 
 ### Keyboard and Screen Readers
-- **Song lists** (`VirtualTable`, `AlbumView`) are one Tab stop. The list keeps the focus and names the active row through `aria-activedescendant` (`hooks/useTrackListKeyboard.ts`): rows are virtualized, so a focused row would lose focus when it scrolls away. `Browser` columns work the same way.
+- **Song lists** are one Tab stop: the whole table in `VirtualTable`, each album's songs in `AlbumView` (after that album's buttons). The list keeps the focus and names the active row through `aria-activedescendant` (`hooks/useTrackListKeyboard.ts`): rows are virtualized, so a focused row would lose focus when it scrolls away. `Browser` columns work the same way.
 - **The focus ring** comes from `focusRing` in `materialTheme.ts` and covers every MUI control. Don't remove an outline without drawing another one.
 - **Icon buttons need an `aria-label`** (a string `Tooltip` title also counts). Icons themselves are hidden from screen readers.
 - **When a control disappears with focus on it** (closing search, the sidebar, a notification), move focus with `focusByTestId`.

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { STATIC_ROW_HEIGHT } from '../utils/tableConfig';
 import { indexAfterKey, isMenuKey } from '../utils/keyboard';
@@ -17,6 +17,12 @@ export type MenuTrigger = Pick<
 
 /** Id of a song's row, for `aria-activedescendant`. */
 export const trackRowId = (trackId: string): string => `track-row-${trackId}`;
+
+/** The list a song's row is in, or null if the row isn't rendered. */
+const gridOf = (trackId: string) =>
+  document
+    .getElementById(trackRowId(trackId))
+    ?.closest<HTMLElement>('[role="grid"]') ?? null;
 
 /**
  * Scroll just enough to show a row. `coveredTop` is the height of a header
@@ -44,7 +50,7 @@ interface TrackListKeyboardOptions {
   /** Bring a song that may not be rendered into view. */
   revealTrack: (trackId: string) => void;
   selectedTrackIds: ReadonlySet<string>;
-  /** Every song in the list, in the order shown. */
+  /** Every song in the view, in the order shown. */
   trackIds: string[];
 }
 
@@ -54,8 +60,9 @@ interface TrackListKeyboardOptions {
  * focus from row to row: rows off screen don't exist, so a focused one would
  * vanish while scrolling.
  *
- * Put `listRef`, `handleFocus` and `handleKeyDown` on the element with
- * role="grid", and give each row `id={trackRowId(id)}`.
+ * Put `handleFocus` and `handleKeyDown` on the element with role="grid", and
+ * give each row `id={trackRowId(id)}`. A view can split its songs over several
+ * grids, each its own Tab stop: the arrow keys carry on from one to the next.
  */
 export default function useTrackListKeyboard({
   containerRef,
@@ -67,7 +74,6 @@ export default function useTrackListKeyboard({
   selectedTrackIds,
   trackIds,
 }: TrackListKeyboardOptions) {
-  const listRef = useRef<HTMLElement>(null);
   const [active, setActive] = useState<{ id: string; index: number } | null>(
     null,
   );
@@ -87,6 +93,17 @@ export default function useTrackListKeyboard({
   const activeId = trackIds[activeIndex] ?? null;
 
   const activate = (index: number) => setActive({ id: trackIds[index], index });
+
+  // The arrow keys can lead into another grid, which may only render once it
+  // has scrolled into view. Focus follows as soon as it's there.
+  const focusFollows = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusFollows.current || !activeId) return;
+    const grid = gridOf(activeId);
+    if (!grid) return;
+    focusFollows.current = false;
+    if (grid !== document.activeElement) grid.focus({ preventScroll: true });
+  });
 
   const openMenu = (trackId: string) => {
     revealTrack(trackId);
@@ -141,6 +158,7 @@ export default function useTrackListKeyboard({
     }
     e.preventDefault();
     activate(next);
+    focusFollows.current = true;
     onSelect(trackIds[next], {
       ctrlKey: false,
       metaKey: false,
@@ -149,33 +167,44 @@ export default function useTrackListKeyboard({
     revealTrack(trackIds[next]);
   };
 
-  const handleFocus = (e: React.FocusEvent) => {
-    if (e.target !== e.currentTarget || activeIndex !== -1) return;
-    // Start from the selection, else from the first song on screen.
-    const selected = trackIds.findIndex((id) => selectedTrackIds.has(id));
-    const container = containerRef.current;
-    const firstOnScreen = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('[data-track-id]') ?? [],
-    ).find(
-      (row) =>
-        container &&
-        row.getBoundingClientRect().top >=
-          container.getBoundingClientRect().top,
-    )?.dataset.trackId;
-    const index =
-      selected !== -1 ? selected : trackIds.indexOf(firstOnScreen ?? '');
-    if (index !== -1) activate(index);
+  /** `gridTrackIds` are the grid's own songs, if it doesn't have them all. */
+  const handleFocus = (e: React.FocusEvent, gridTrackIds = trackIds) => {
+    if (e.target !== e.currentTarget) return;
+    let id = activeId;
+    if (!id || !gridTrackIds.includes(id)) {
+      // Start from the selection, else from the first song on screen.
+      const container = containerRef.current;
+      const firstOnScreen = Array.from(
+        e.currentTarget.querySelectorAll<HTMLElement>('[data-track-id]'),
+      ).find(
+        (row) =>
+          container &&
+          row.getBoundingClientRect().top >=
+            container.getBoundingClientRect().top,
+      )?.dataset.trackId;
+      id =
+        gridTrackIds.find((trackId) => selectedTrackIds.has(trackId)) ??
+        firstOnScreen ??
+        gridTrackIds[0];
+      if (!id) return;
+      activate(trackIds.indexOf(id));
+    }
+    // Show where the keyboard is, but don't undo the user's scrolling when
+    // they only come back from another app (nothing had the focus before).
+    if (e.relatedTarget && e.currentTarget.matches(':focus-visible')) {
+      revealTrack(id);
+    }
   };
 
   return {
     activeId,
     /** Call when a row is clicked, so the keyboard carries on from there. */
     activateTrack: (trackId: string) => {
+      // Focus first: on its own it would pick a song to start from.
+      gridOf(trackId)?.focus({ preventScroll: true });
       activate(trackIds.indexOf(trackId));
-      listRef.current?.focus({ preventScroll: true });
     },
     handleFocus,
     handleKeyDown,
-    listRef,
   };
 }
