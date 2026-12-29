@@ -49,12 +49,14 @@ export default function useTableThemeVars(): void {
         : `repeating-linear-gradient(45deg, rgba(0,0,0,0.04), rgba(0,0,0,0.04) 10px, rgba(0,0,0,0.10) 10px, rgba(0,0,0,0.10) 20px)`,
     );
 
-    // Playing + selected stripe gradients
+    // Playing + selected stripe gradients. The two grays are as close as the
+    // stripes above, so they don't compete with the text on them. The lighter
+    // one also has to leave white text readable in the dark theme.
     root.style.setProperty(
       '--vt-stripe-playing-selected',
       isDark
-        ? `repeating-linear-gradient(45deg, ${theme.palette.grey[600]}, ${theme.palette.grey[600]} 10px, ${theme.palette.grey[700]} 10px, ${theme.palette.grey[700]} 20px)`
-        : `repeating-linear-gradient(45deg, ${theme.palette.grey[400]}, ${theme.palette.grey[400]} 10px, ${theme.palette.grey[300]} 10px, ${theme.palette.grey[300]} 20px)`,
+        ? `repeating-linear-gradient(45deg, #6a6a6a, #6a6a6a 10px, ${theme.palette.grey[700]} 10px, ${theme.palette.grey[700]} 20px)`
+        : `repeating-linear-gradient(45deg, ${theme.palette.grey[400]}, ${theme.palette.grey[400]} 10px, #cacaca 10px, #cacaca 20px)`,
     );
   }, [theme]);
 }
