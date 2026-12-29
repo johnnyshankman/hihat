@@ -825,7 +825,7 @@ export default function Settings({ onClose }: SettingsProps) {
             <ActionButton
               action={runningKind === 'scan' ? 'Scanning…' : 'Rescan'}
               ariaLabel={runningKind === 'scan' ? undefined : 'Rescan Library'}
-              details="Checks your music folder for new, changed, and removed files."
+              details="Checks your music folder for songs that were added or removed."
               disabledReason={libraryReason}
               fill
               onClick={handleRescanLibrary}

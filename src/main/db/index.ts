@@ -2174,6 +2174,34 @@ function inTransaction(fn: () => void): void {
 }
 
 /**
+ * Switch a song to a better copy of its file. It keeps its id, so it stays
+ * in its playlists, along with its play count and dates.
+ * @param id - Song to switch
+ * @param found - What was read from the new file
+ */
+export function replaceTrackFile(id: string, found: Omit<Track, 'id'>): Track {
+  // Read now: the song may have been played, or removed, during the scan.
+  const current = getTrackById(id);
+  if (!current) return addTrack(found);
+
+  const track: Track = {
+    ...found,
+    id,
+    playCount: current.playCount,
+    lastPlayed: current.lastPlayed,
+    dateAdded: current.dateAdded,
+  };
+  // The file last: if this fails partway, the song still has its old one.
+  updateTrack(track);
+  db.prepare('UPDATE tracks SET filePath = ?, duration = ? WHERE id = ?').run(
+    track.filePath,
+    track.duration,
+    id,
+  );
+  return track;
+}
+
+/**
  * Update several tracks with a single write to disk: all of them, or none
  * if any part fails. Not for use while a scan or import is batching writes.
  */

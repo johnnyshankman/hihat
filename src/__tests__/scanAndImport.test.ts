@@ -3,8 +3,8 @@
  */
 
 /**
- * What a rescan and an import add, keep and delete. Both delete files when
- * a better copy of a song turns up, so this runs against a real database
+ * What a rescan and an import add, keep and trash. Both trash files when a
+ * better copy of a song turns up, so this runs against a real database
  * and real folders; only the tag reader is faked.
  */
 
@@ -14,6 +14,7 @@ jest.mock('music-metadata', () => ({ parseFile: jest.fn() }), {
 });
 jest.mock('electron', () => ({
   app: { getPath: () => '', getName: () => 'hihat', isPackaged: false },
+  shell: { trashItem: jest.fn() },
 }));
 jest.mock('../main/library/libraryTask', () => ({
   holdTracksSnapshot: jest.fn(),
@@ -28,6 +29,7 @@ jest.mock('../main/library/libraryTask', () => ({
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { shell } from 'electron';
 import * as mm from 'music-metadata';
 import { throwIfStopRequested } from '../main/library/libraryTask';
 /* eslint-enable import/first */
@@ -92,6 +94,9 @@ afterAll(() => {
 });
 
 beforeEach(async () => {
+  (shell.trashItem as jest.Mock)
+    .mockReset()
+    .mockImplementation(async (file: string) => fs.unlinkSync(file));
   (throwIfStopRequested as jest.Mock).mockReset();
   lib = fs.mkdtempSync(path.join(root, 'lib-'));
   outside = fs.mkdtempSync(path.join(root, 'outside-'));
@@ -114,7 +119,7 @@ test('a rescan adds new songs and removes missing ones', async () => {
   expect(library()).not.toContain('Song 0: s0.mp3');
 });
 
-test('a rescan replaces a song with a better copy, and only then deletes', async () => {
+test('a rescan replaces a song with a better copy, and only then trashes the old one', async () => {
   write(lib, 'better.mp3', 'Song 1', 320);
   write(lib, 'worse.mp3', 'Song 2', 64);
 
@@ -128,7 +133,7 @@ test('a rescan replaces a song with a better copy, and only then deletes', async
   expect(filesIn(lib)).toContain('worse.mp3');
 });
 
-test('stopping partway deletes no files', async () => {
+test('stopping partway trashes no files', async () => {
   write(lib, 'better.mp3', 'Song 1', 320);
   (throwIfStopRequested as jest.Mock)
     .mockImplementationOnce(() => undefined)
@@ -164,6 +169,47 @@ test('an import copies folders with their structure and skips duplicates', async
   expect(library()).toContain(`Two: ${path.join('Mix', 'b', 'two.mp3')}`);
   expect(filesIn(lib)).toHaveLength(22);
   expect(filesIn(outside)).toEqual(originals);
+});
+
+test('an import of a better copy keeps the song, its history and playlists', async () => {
+  const before = db.getAllTracks().find((t) => t.title === 'Song 1')!;
+  db.updatePlayCount(before.id, '2026-01-02T03:04:05.000Z');
+  const played = db.getTrackById(before.id)!;
+  const playlist = db.createPlaylist({
+    name: 'Keepers',
+    isSmart: false,
+    ruleSet: null,
+    trackIds: [before.id],
+  } as Parameters<typeof db.createPlaylist>[0]);
+  const file = write(outside, 'better.mp3', 'Song 1', 320);
+
+  await scanner.importFiles([file]);
+
+  const target = path.join('Artist', 'Album', 'better.mp3');
+  expect(library()).toHaveLength(20);
+  expect(db.getTrackById(before.id)).toEqual({
+    ...played,
+    filePath: path.join(lib, target),
+  });
+  expect(db.getPlaylistById(playlist.id)?.trackIds).toEqual([before.id]);
+  expect(filesIn(lib)).toContain(target);
+  expect(filesIn(lib)).not.toContain('s1.mp3');
+  expect(filesIn(outside)).toEqual(['better.mp3']);
+});
+
+test('a better copy never trashes a file outside the music folder', async () => {
+  const song = db.getAllTracks().find((t) => t.title === 'Song 1')!;
+  const original = write(outside, 'original.mp3', 'Song 1');
+  db.replaceTrackFile(song.id, { ...song, filePath: original });
+  const file = write(outside, 'better.mp3', 'Song 1', 320);
+
+  await scanner.importFiles([file]);
+
+  expect(library()).toContain(
+    `Song 1: ${path.join('Artist', 'Album', 'better.mp3')}`,
+  );
+  expect(shell.trashItem).not.toHaveBeenCalled();
+  expect(filesIn(outside)).toEqual(['better.mp3', 'original.mp3']);
 });
 
 test('an import files single songs by artist and album', async () => {
