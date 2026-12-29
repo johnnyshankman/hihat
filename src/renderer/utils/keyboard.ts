@@ -36,6 +36,37 @@ export function indexAfterKey(
   }
 }
 
+/**
+ * The new size after a key press on a divider between two panels, or null if
+ * the key doesn't resize.
+ */
+export function valueAfterKey(
+  e: Pick<React.KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey'>,
+  value: number,
+  range: {
+    decrease: string;
+    increase: string;
+    max: number;
+    min: number;
+    step: number;
+  },
+): number | null {
+  // Cmd+arrows skip songs and change the volume.
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  switch (e.key) {
+    case range.decrease:
+      return Math.max(value - range.step, range.min);
+    case range.increase:
+      return Math.min(value + range.step, range.max);
+    case 'Home':
+      return range.min;
+    case 'End':
+      return range.max;
+    default:
+      return null;
+  }
+}
+
 /** Something that uses the Space key itself, or that text is typed into. */
 const USES_SPACE = [
   'a',

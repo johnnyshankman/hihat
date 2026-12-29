@@ -17,6 +17,6 @@ export const playerSliderSx: SxProps<Theme> = {
     },
   },
   '& .MuiSlider-rail': {
-    opacity: 0.35,
+    opacity: 0.45,
   },
 };

@@ -11,6 +11,7 @@ import {
 } from '@mui/icons-material';
 import { useUIStore } from '../stores';
 import type { Notification } from '../stores/types';
+import { hitAreaSx } from '../styles/iconButtonStyles';
 import visuallyHidden from '../styles/visuallyHidden';
 import focusByTestId from '../utils/focusByTestId';
 
@@ -199,6 +200,7 @@ export default function NotificationSystem() {
               disableRipple
               onClick={handleClearAll}
               sx={{
+                ...hitAreaSx,
                 borderRadius: '4px',
                 fontSize: '12px',
                 lineHeight: '16px',
@@ -217,6 +219,7 @@ export default function NotificationSystem() {
             onClick={handleClose}
             size="small"
             sx={{
+              ...hitAreaSx,
               color: 'text.secondary',
               padding: '2px',
               '&:hover': { color: 'text.primary' },
@@ -331,6 +334,9 @@ export default function NotificationSystem() {
                   borderColor: color,
                   borderRadius: '4px',
                   minHeight: '32px',
+                  // Scroll a long list rather than squash its rows, which
+                  // would spill their text over each other.
+                  flexShrink: 0,
                   opacity: dismissingIds.has(notification.id) ? 0 : 1,
                   transition: 'opacity 0.2s ease-out',
                   animation: 'rowSlideIn 0.3s ease-out',
@@ -369,6 +375,7 @@ export default function NotificationSystem() {
                   onClick={() => handleDismiss(notification.id)}
                   size="small"
                   sx={{
+                    ...hitAreaSx,
                     color: 'text.secondary',
                     padding: '2px',
                     flexShrink: 0,

@@ -7,7 +7,7 @@ import React, {
 } from 'react';
 import { Track } from '../../types/dbTypes';
 import focusByTestId from '../utils/focusByTestId';
-import { indexAfterKey } from '../utils/keyboard';
+import { indexAfterKey, valueAfterKey } from '../utils/keyboard';
 
 interface BrowserProps {
   tracks: Track[];
@@ -23,6 +23,9 @@ interface BrowserProps {
 
 /** Matches .browser-item in virtualTable.css. */
 const BROWSER_ROW_HEIGHT = 20;
+
+const MIN_HEIGHT = 80;
+const MAX_HEIGHT = 600;
 
 // Strip leading "the " for sorting
 function sortKey(name: string): string {
@@ -295,8 +298,8 @@ function Browser({
         if (!resizeStartRef.current) return;
         const delta = moveEvent.clientY - resizeStartRef.current.startY;
         const newHeight = Math.max(
-          80,
-          Math.min(600, resizeStartRef.current.startHeight + delta),
+          MIN_HEIGHT,
+          Math.min(MAX_HEIGHT, resizeStartRef.current.startHeight + delta),
         );
         onHeightChange(newHeight);
       };
@@ -437,12 +440,33 @@ function Browser({
         </div>
 
         {/* Resize handle */}
-        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+        {/* A divider that takes keys is a control, whatever the rules say. */}
+        {/* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */}
         <div
+          aria-label="Resize browser"
+          aria-orientation="horizontal"
+          aria-valuemax={MAX_HEIGHT}
+          aria-valuemin={MIN_HEIGHT}
+          aria-valuenow={height}
           className="browser-resize-handle"
           data-testid="browser-resize-handle"
+          onKeyDown={(e) => {
+            const next = valueAfterKey(e, height, {
+              decrease: 'ArrowUp',
+              increase: 'ArrowDown',
+              max: MAX_HEIGHT,
+              min: MIN_HEIGHT,
+              step: BROWSER_ROW_HEIGHT,
+            });
+            if (next === null) return;
+            e.preventDefault();
+            onHeightChange(next);
+          }}
           onMouseDown={handleResizeMouseDown}
+          role="separator"
+          tabIndex={0}
         />
+        {/* eslint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */}
       </div>
     </div>
   );

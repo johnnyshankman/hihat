@@ -38,7 +38,11 @@ import type {
 import SidebarToggle from './SidebarToggle';
 import ToolbarActions from './ToolbarActions';
 import Browser from './Browser';
+import NoSearchResults from './NoSearchResults';
 import SearchBar from './SearchBar';
+import SearchStatus from './SearchStatus';
+import ToolbarStat from './ToolbarStat';
+import visuallyHidden from '../styles/visuallyHidden';
 import VirtualTable from './VirtualTable';
 import MaterialSymbolIcon from './MaterialSymbolIcon';
 import {
@@ -694,97 +698,38 @@ export default function Playlists() {
         }}
       >
         <SidebarToggle isOpen={drawerOpen} onToggle={onDrawerToggle} />
-        {!drawerOpen && (
-          <Typography
-            sx={(theme) => ({
-              maxWidth: '200px',
-              [theme.breakpoints.up(768)]: {
-                maxWidth: '400px',
-              },
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              userSelect: 'none',
-              flexShrink: showSearch ? 1 : 0,
-            })}
-            variant="h2"
-          >
-            {playlistNameContent}
-          </Typography>
-        )}
-        <Box
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            borderRadius: '8px',
-            backgroundColor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? theme.palette.grey[800]
-                : theme.palette.grey[200],
-            px: 1.5,
-            height: 22,
-            justifyContent: 'center',
+        <Typography
+          component="h1"
+          style={drawerOpen ? visuallyHidden : undefined}
+          sx={(theme) => ({
+            maxWidth: '200px',
+            [theme.breakpoints.up(768)]: {
+              maxWidth: '400px',
+            },
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
             userSelect: 'none',
-            flexShrink: 0,
-          }}
+            flexShrink: showSearch ? 1 : 0,
+          })}
+          variant="h2"
         >
-          <Typography
-            sx={{
-              color: (theme) => theme.palette.text.secondary,
-              lineHeight: 1,
-              fontSize: '13px',
-            }}
-            variant="body2"
-          >
-            {playlistTracks.length.toLocaleString()}&nbsp;
-          </Typography>
-          <Box
-            component="span"
-            sx={{
-              color: (theme) => theme.palette.text.secondary,
-              display: 'inline-flex',
-            }}
-          >
+          {playlistNameContent}
+        </Typography>
+        <ToolbarStat
+          icon={
             <MaterialSymbolIcon
               fontSize={16}
               icon="music_note_2"
               weight={100}
             />
-          </Box>
-        </Box>
-        <Box
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            borderRadius: '8px',
-            backgroundColor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? theme.palette.grey[800]
-                : theme.palette.grey[200],
-            px: 1.5,
-            height: 22,
-            justifyContent: 'center',
-            userSelect: 'none',
-            flexShrink: 0,
-          }}
+          }
         >
-          <Typography
-            sx={{
-              color: (theme) => theme.palette.text.secondary,
-              lineHeight: 1,
-              fontSize: '13px',
-            }}
-            variant="body2"
-          >
-            {playlistTotalHours}&nbsp;
-          </Typography>
-          <AccessTimeIcon
-            sx={{
-              fontSize: 14,
-              color: (theme) => theme.palette.text.secondary,
-            }}
-          />
-        </Box>
+          {playlistTracks.length.toLocaleString()}
+        </ToolbarStat>
+        <ToolbarStat icon={<AccessTimeIcon sx={{ fontSize: 14 }} />}>
+          {playlistTotalHours}
+        </ToolbarStat>
         {showSearch && (
           <Box
             sx={{
@@ -798,6 +743,7 @@ export default function Playlists() {
           >
             <SearchBar
               initialValue={globalFilter}
+              label="Search playlist"
               onClose={handleSearchToggle}
               onDebouncedChange={handleDebouncedSearchChange}
               placeholder="Search playlist"
@@ -876,6 +822,7 @@ export default function Playlists() {
         }}
       >
         <Typography
+          component="h2"
           sx={{
             color: 'text.secondary',
             fontWeight: 'medium',
@@ -914,6 +861,7 @@ export default function Playlists() {
         backgroundColor: (theme) => theme.palette.background.default,
       }}
     >
+      <SearchStatus query={globalFilter} tracks={data} />
       {selectedPlaylistId ? (
         <Box
           sx={{
@@ -935,7 +883,13 @@ export default function Playlists() {
               (columnVisibility as unknown as Record<string, boolean>) || {}
             }
             data={data}
-            emptyState={emptyStateContent}
+            emptyState={
+              playlistTracks.length > 0 ? (
+                <NoSearchResults />
+              ) : (
+                emptyStateContent
+              )
+            }
             getRowClassName={handleGetRowClassName}
             globalFilter={globalFilter}
             initialColumnSizing={columnWidths || {}}
@@ -970,6 +924,7 @@ export default function Playlists() {
           }}
         >
           <Typography
+            component="h2"
             sx={{
               color: 'text.secondary',
               fontWeight: 'medium',

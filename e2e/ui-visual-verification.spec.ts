@@ -138,7 +138,7 @@ test.describe('UI Visual Verification', () => {
     // Close sidebar so the playlist name becomes visible for this assertion.
     await page.locator('[data-testid="sidebar-toggle-close"]').click();
 
-    const playlistHeading = page.locator('h2');
+    const playlistHeading = page.locator('h1');
     await expect(playlistHeading).toContainText('Test Playlist');
 
     await TestHelpers.takeScreenshot(page, 'ui-playlist-unified-toolbar');

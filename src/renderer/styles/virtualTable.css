@@ -382,6 +382,7 @@
 }
 
 .browser-resize-handle {
+  position: relative;
   height: 5px;
   cursor: row-resize;
   background-color: var(--vt-bg-paper);
@@ -389,8 +390,22 @@
   flex-shrink: 0;
 }
 
+/* Easier to grab than it looks. Only upward: the panel clips what's below. */
+.browser-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0 0;
+}
+
 .browser-resize-handle:hover {
   background-color: var(--vt-divider);
+}
+
+.browser-resize-handle:focus-visible {
+  outline: none;
+  /* The same thin line as the sidebar's handle. */
+  background: linear-gradient(var(--vt-text-primary) 0 0) center / 100% 2px
+    no-repeat;
 }
 
 /* Loading placeholder bars (TableSkeleton) */

@@ -334,6 +334,7 @@ export default function MiniPlayer() {
 
   return (
     <Box
+      component="main"
       sx={{
         position: 'fixed',
         top: 0,
@@ -353,6 +354,10 @@ export default function MiniPlayer() {
         '&& .Mui-focusVisible': {
           boxShadow: '0 0 0 5px rgba(0, 0, 0, 0.6)',
           outlineColor: 'white',
+        },
+        // The light theme's disabled buttons are black, so they'd vanish here.
+        '&& .MuiIconButton-root.Mui-disabled': {
+          color: 'rgba(255, 255, 255, 0.35)',
         },
       }}
     >
@@ -399,6 +404,21 @@ export default function MiniPlayer() {
         )}
       </Box>
 
+      {/* Keeps the volume button visible over bright artwork */}
+      <Box
+        sx={{
+          background:
+            'linear-gradient(to bottom, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.6) 40%, rgba(0,0,0,0) 100%)',
+          height: 72,
+          left: 0,
+          pointerEvents: 'none',
+          position: 'absolute',
+          right: 0,
+          top: 0,
+          zIndex: 1,
+        }}
+      />
+
       {/* Drag indicator and volume control in a single container */}
       <Box
         sx={{
@@ -419,7 +439,7 @@ export default function MiniPlayer() {
               onClick={toggleVolumeControls}
               size="small"
               sx={{
-                color: 'rgba(255, 255, 255, 0.7)',
+                color: 'rgba(255, 255, 255, 0.9)',
                 WebkitAppRegion: 'no-drag',
                 padding: '4px',
               }}
@@ -439,8 +459,8 @@ export default function MiniPlayer() {
           left: 0,
           right: 0,
           background:
-            'linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.35) 65%, rgba(0,0,0,0) 100%)',
-          height: '55%',
+            'linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.62) 65%, rgba(0,0,0,0) 100%)',
+          height: '70%',
           zIndex: 1,
           WebkitAppRegion: 'drag', // Make this area draggable
         }}
@@ -467,6 +487,7 @@ export default function MiniPlayer() {
           }}
         >
           <Typography
+            component="h1"
             noWrap
             sx={{ color: 'white', textShadow: '0px 1px 3px rgba(0,0,0,0.8)' }}
             variant="h6"
@@ -523,6 +544,7 @@ export default function MiniPlayer() {
               sx={{
                 mx: 0.5,
                 color: (theme) => theme.palette.grey[500],
+                '& .MuiSlider-rail': { opacity: 0.6 },
                 '& .MuiSlider-thumb': {
                   height: 9,
                   width: 9,

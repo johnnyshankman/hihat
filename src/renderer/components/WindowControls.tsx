@@ -4,111 +4,76 @@ import CloseIcon from '@mui/icons-material/Close';
 import MinimizeIcon from '@mui/icons-material/Remove';
 import MaximizeIcon from '@mui/icons-material/CropSquare';
 import RestoreIcon from '@mui/icons-material/FilterNone';
+import { hitAreaSx } from '../styles/iconButtonStyles';
 import { hoverTransition } from '../styles/motion';
 
 export default function WindowControls() {
   const [isMaximized, setIsMaximized] = useState(false);
 
+  const controls = [
+    {
+      color: '#ff5f57',
+      Icon: CloseIcon,
+      label: 'Close',
+      onClick: () => window.electron.window.close(),
+    },
+    {
+      color: '#ffbd2e',
+      Icon: MinimizeIcon,
+      label: 'Minimize',
+      onClick: () => window.electron.window.minimize(),
+    },
+    {
+      color: '#28c940',
+      Icon: isMaximized ? RestoreIcon : MaximizeIcon,
+      label: isMaximized ? 'Restore' : 'Maximize',
+      onClick: () => {
+        // NOTE: badly named function, it actually toggles the maximize state, it doesn't just maximize.
+        window.electron.window.maximize();
+        setIsMaximized(!isMaximized);
+      },
+    },
+  ];
+
   return (
-    <Box sx={{ display: 'flex', gap: '8px', WebkitAppRegion: 'no-drag' }}>
-      <Tooltip title="Close">
-        <IconButton
-          onClick={() => window.electron.window.close()}
-          size="small"
-          sx={{
-            width: '12px',
-            height: '12px',
-            bgcolor: (t) => t.palette.grey[500],
-            '&:hover': {
-              bgcolor: '#ff5f57',
-              '& .MuiSvgIcon-root': {
-                opacity: 1,
-                color: 'black',
-                transition: hoverTransition.enter('opacity'),
-              },
-            },
-            padding: 0,
-          }}
-        >
-          <CloseIcon
+    <Box
+      sx={{
+        display: 'flex',
+        // Leaves each button a full-size hit area of its own.
+        gap: '12px',
+        WebkitAppRegion: 'no-drag',
+        '& .MuiSvgIcon-root': {
+          color: 'black',
+          fontSize: '8px',
+          opacity: 0,
+          transition: hoverTransition.leave('opacity'),
+        },
+        // As in macOS, pointing at one shows what all of them do.
+        '&:hover .MuiSvgIcon-root, &:has(.Mui-focusVisible) .MuiSvgIcon-root': {
+          opacity: 1,
+          transition: hoverTransition.enter('opacity'),
+        },
+      }}
+    >
+      {controls.map(({ color, Icon, label, onClick }) => (
+        <Tooltip key={color} title={label}>
+          <IconButton
+            onClick={onClick}
+            size="small"
             sx={{
-              fontSize: '8px',
-              opacity: 0,
-              transition: hoverTransition.leave('opacity'),
+              ...hitAreaSx,
+              width: '12px',
+              height: '12px',
+              bgcolor: ({ palette }) =>
+                palette.grey[palette.mode === 'dark' ? 500 : 600],
+              '&:hover': { bgcolor: color },
+              padding: 0,
             }}
-          />
-        </IconButton>
-      </Tooltip>
-      <Tooltip title="Minimize">
-        <IconButton
-          onClick={() => window.electron.window.minimize()}
-          size="small"
-          sx={{
-            width: '12px',
-            height: '12px',
-            bgcolor: (t) => t.palette.grey[500],
-            '&:hover': {
-              bgcolor: '#ffbd2e',
-              '& .MuiSvgIcon-root': {
-                opacity: 1,
-                color: 'black',
-                transition: hoverTransition.enter('opacity'),
-              },
-            },
-            padding: 0,
-          }}
-        >
-          <MinimizeIcon
-            sx={{
-              fontSize: '8px',
-              opacity: 0,
-              transition: hoverTransition.leave('opacity'),
-            }}
-          />
-        </IconButton>
-      </Tooltip>
-      <Tooltip title={isMaximized ? 'Restore' : 'Maximize'}>
-        <IconButton
-          onClick={() => {
-            // NOTE: badly named function, it actually toggles the maximize state, it doesn't just maximize.
-            window.electron.window.maximize();
-            setIsMaximized(!isMaximized);
-          }}
-          size="small"
-          sx={{
-            width: '12px',
-            height: '12px',
-            bgcolor: (t) => t.palette.grey[500],
-            '&:hover': {
-              bgcolor: '#28c940',
-              '& .MuiSvgIcon-root': {
-                opacity: 1,
-                color: 'black',
-                transition: hoverTransition.enter('opacity'),
-              },
-            },
-            padding: 0,
-          }}
-        >
-          {isMaximized ? (
-            <RestoreIcon
-              sx={{
-                fontSize: '8px',
-                opacity: 0,
-                transition: hoverTransition.leave('opacity'),
-              }}
-            />
-          ) : (
-            <MaximizeIcon
-              sx={{
-                fontSize: '8px',
-                opacity: 0,
-                transition: hoverTransition.leave('opacity'),
-              }}
-            />
-          )}
-        </IconButton>
-      </Tooltip>
+          >
+            <Icon />
+          </IconButton>
+        </Tooltip>
+      ))}
     </Box>
   );
 }

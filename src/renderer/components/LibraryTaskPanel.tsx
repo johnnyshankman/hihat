@@ -24,6 +24,8 @@ import useLibraryTaskStore, {
   LibraryTaskView,
 } from '../stores/libraryTaskStore';
 import { duration, easing } from '../styles/motion';
+import visuallyHidden from '../styles/visuallyHidden';
+import focusByTestId from '../utils/focusByTestId';
 import { formatEta } from '../utils/formatters';
 import {
   startBackup,
@@ -94,11 +96,31 @@ function progressLine(task: LibraryTaskView): string {
   return eta ? `${counts} · about ${eta} left` : counts;
 }
 
+/**
+ * What screen readers hear about a task: its start, each quarter and how it
+ * ended. The panel itself changes far too often to be read out.
+ */
+function announcement(
+  task: LibraryTaskView | null,
+  interrupted: InterruptedLibraryTask | null,
+): string {
+  if (!task) return interrupted ? COPY[interrupted.kind].interrupted : '';
+  const { done, failed, running } = COPY[task.kind];
+  if (task.phase === 'running') {
+    const quarters = Math.floor(percent(task) / 25);
+    return quarters === 0 ? running : `${running}, ${quarters * 25}%`;
+  }
+  return [task.phase === 'done' ? done : failed, task.message]
+    .filter(Boolean)
+    .join('. ');
+}
+
 function RunningBody({ task }: { task: LibraryTaskView }) {
   const determinate = task.total > 0;
   return (
     <>
       <LinearProgress
+        aria-label={COPY[task.kind].running}
         data-testid="library-task-progress"
         sx={{ borderRadius: 2, height: 4, my: 1.25 }}
         value={percent(task)}
@@ -164,6 +186,7 @@ function InterruptedBody({
   const libraryPath = useSettings().data?.libraryPath;
   const dismiss = () => {
     setInterrupted(null);
+    focusByTestId('output-device-toggle');
     window.electron.library.dismissInterruptedTask().catch((error) => {
       console.error('Error dismissing interrupted task:', error);
     });
@@ -259,121 +282,133 @@ export default function LibraryTaskPanel() {
   const collapsed = running && minimized;
 
   return (
-    <Fade in={visible} timeout={220} unmountOnExit>
-      <Paper
-        aria-label={title}
-        aria-live="polite"
-        data-phase={shownTask?.phase ?? 'interrupted'}
-        data-testid="library-task-panel"
-        elevation={8}
+    <>
+      <div
+        data-testid="library-task-status"
         role="status"
-        sx={{
-          animation: `hihat-task-panel-in ${duration.base} ${easing.out} both`,
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: '10px',
-          bottom: PLAYER_HEIGHT + GUTTER,
-          position: 'fixed',
-          px: 1.75,
-          py: collapsed ? 1 : 1.5,
-          right: GUTTER,
-          WebkitAppRegion: 'no-drag',
-          width: collapsed ? 'auto' : 320,
-          // Above the Settings drawer (1200) so progress stays in view
-          // while it's open; below modals (1300).
-          zIndex: 1250,
-          // Fade owns opacity (in and out); this only adds the rise.
-          '@keyframes hihat-task-panel-in': {
-            from: { transform: 'translateY(8px)' },
-            to: { transform: 'translateY(0)' },
-          },
-        }}
+        style={visuallyHidden}
       >
-        {collapsed && shownTask ? (
-          <Box
-            aria-label="Show progress"
-            component="button"
-            data-testid="library-task-expand"
-            onClick={() => setMinimized(false)}
-            sx={{
-              alignItems: 'center',
-              background: 'none',
-              border: 0,
-              color: 'text.primary',
-              cursor: 'pointer',
-              display: 'flex',
-              font: 'inherit',
-              gap: 1,
-              p: 0,
-            }}
-          >
-            <CircularProgress
-              size={16}
-              thickness={5}
-              value={percent(shownTask)}
-              variant={shownTask.total > 0 ? 'determinate' : 'indeterminate'}
-            />
-            <Typography variant="body2">
-              {copy.running}
-              {shownTask.total > 0
-                ? ` · ${Math.floor(percent(shownTask))}%`
-                : '…'}
-            </Typography>
-          </Box>
-        ) : (
-          <>
-            <Box sx={{ alignItems: 'center', display: 'flex', gap: 1 }}>
-              <Box sx={{ color: 'text.secondary', display: 'flex' }}>
-                {icon}
-              </Box>
-              <Typography
-                data-testid="library-task-title"
-                sx={{ flex: 1, fontWeight: 600 }}
-                variant="body2"
-              >
-                {title}
+        {announcement(task, interrupted)}
+      </div>
+      <Fade in={visible} timeout={220} unmountOnExit>
+        <Paper
+          aria-label={title}
+          data-phase={shownTask?.phase ?? 'interrupted'}
+          data-testid="library-task-panel"
+          elevation={8}
+          role="group"
+          sx={{
+            animation: `hihat-task-panel-in ${duration.base} ${easing.out} both`,
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: '10px',
+            bottom: PLAYER_HEIGHT + GUTTER,
+            position: 'fixed',
+            px: 1.75,
+            py: collapsed ? 1 : 1.5,
+            right: GUTTER,
+            WebkitAppRegion: 'no-drag',
+            width: collapsed ? 'auto' : 320,
+            // Above the Settings drawer (1200) so progress stays in view
+            // while it's open; below modals (1300).
+            zIndex: 1250,
+            // Fade owns opacity (in and out); this only adds the rise.
+            '@keyframes hihat-task-panel-in': {
+              from: { transform: 'translateY(8px)' },
+              to: { transform: 'translateY(0)' },
+            },
+          }}
+        >
+          {collapsed && shownTask ? (
+            <Box
+              aria-label="Show progress"
+              component="button"
+              data-testid="library-task-expand"
+              onClick={() => setMinimized(false)}
+              sx={{
+                alignItems: 'center',
+                background: 'none',
+                border: 0,
+                color: 'text.primary',
+                cursor: 'pointer',
+                display: 'flex',
+                font: 'inherit',
+                gap: 1,
+                p: 0,
+              }}
+            >
+              <CircularProgress
+                aria-hidden
+                size={16}
+                thickness={5}
+                value={percent(shownTask)}
+                variant={shownTask.total > 0 ? 'determinate' : 'indeterminate'}
+              />
+              <Typography variant="body2">
+                {copy.running}
+                {shownTask.total > 0
+                  ? ` · ${Math.floor(percent(shownTask))}%`
+                  : '…'}
               </Typography>
-              {running && (
-                <IconButton
-                  aria-label="Minimize progress"
-                  data-testid="library-task-minimize"
-                  onClick={() => setMinimized(true)}
-                  size="small"
-                  sx={{ mr: -0.75 }}
-                >
-                  <RemoveRoundedIcon fontSize="small" />
-                </IconButton>
-              )}
-              {(shownTask?.phase === 'error' ||
-                (shownTask?.phase === 'done' &&
-                  shownTask.kind === 'folderChange')) && (
-                <IconButton
-                  aria-label="Dismiss"
-                  data-testid="library-task-close"
-                  onClick={dismiss}
-                  size="small"
-                  sx={{ mr: -0.75 }}
-                >
-                  <CloseRoundedIcon fontSize="small" />
-                </IconButton>
-              )}
             </Box>
-            {running && shownTask && <RunningBody task={shownTask} />}
-            {(shownTask?.phase === 'done' || shownTask?.phase === 'error') && (
-              <Typography
-                color="text.secondary"
-                sx={{ mt: 0.75 }}
-                variant="body2"
-              >
-                {shownTask.message}
-              </Typography>
-            )}
-            {!shownTask && shown.interrupted && (
-              <InterruptedBody interrupted={shown.interrupted} />
-            )}
-          </>
-        )}
-      </Paper>
-    </Fade>
+          ) : (
+            <>
+              <Box sx={{ alignItems: 'center', display: 'flex', gap: 1 }}>
+                <Box sx={{ color: 'text.secondary', display: 'flex' }}>
+                  {icon}
+                </Box>
+                <Typography
+                  data-testid="library-task-title"
+                  sx={{ flex: 1, fontWeight: 600 }}
+                  variant="body2"
+                >
+                  {title}
+                </Typography>
+                {running && (
+                  <IconButton
+                    aria-label="Minimize progress"
+                    data-testid="library-task-minimize"
+                    onClick={() => setMinimized(true)}
+                    size="small"
+                    sx={{ mr: -0.75 }}
+                  >
+                    <RemoveRoundedIcon fontSize="small" />
+                  </IconButton>
+                )}
+                {(shownTask?.phase === 'error' ||
+                  shownTask?.phase === 'done') && (
+                  <IconButton
+                    aria-label="Dismiss"
+                    data-testid="library-task-close"
+                    onClick={() => {
+                      dismiss();
+                      focusByTestId('output-device-toggle');
+                    }}
+                    size="small"
+                    sx={{ mr: -0.75 }}
+                  >
+                    <CloseRoundedIcon fontSize="small" />
+                  </IconButton>
+                )}
+              </Box>
+              {running && shownTask && <RunningBody task={shownTask} />}
+              {(shownTask?.phase === 'done' ||
+                shownTask?.phase === 'error') && (
+                <Typography
+                  color="text.secondary"
+                  sx={{ mt: 0.75 }}
+                  variant="body2"
+                >
+                  {shownTask.message}
+                </Typography>
+              )}
+              {!shownTask && shown.interrupted && (
+                <InterruptedBody interrupted={shown.interrupted} />
+              )}
+            </>
+          )}
+        </Paper>
+      </Fade>
+    </>
   );
 }

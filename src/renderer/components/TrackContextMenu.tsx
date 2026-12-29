@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { Menu, MenuItem, ListItemIcon, ListItemText } from '@mui/material';
+import {
+  Box,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  type Theme,
+} from '@mui/material';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { Apple, Search, Download, Delete, Edit } from '@mui/icons-material';
@@ -20,6 +27,12 @@ import {
 } from '../queries';
 import ConfirmationDialog from './ConfirmationDialog';
 import { getFilteredAndSortedTrackIds } from '../utils/trackSelectionUtils';
+
+/** The artwork is black, so it has to be flipped to show in dark theme. */
+const brandIconSx = {
+  filter: (theme: Theme) =>
+    theme.palette.mode === 'dark' ? 'invert(1)' : 'none',
+};
 
 interface TrackContextMenuProps {
   open: boolean;
@@ -333,11 +346,7 @@ export default function TrackContextMenu({
         </MenuItem>
         <MenuItem onClick={handlerFindOnSpotify}>
           <ListItemIcon>
-            <img
-              alt="Spotify"
-              src={SpotifyIcon}
-              style={{ filter: 'invert(1)' }}
-            />
+            <Box alt="" component="img" src={SpotifyIcon} sx={brandIconSx} />
           </ListItemIcon>
           <ListItemText>Find on Spotify</ListItemText>
         </MenuItem>
@@ -349,10 +358,11 @@ export default function TrackContextMenu({
         </MenuItem>
         <MenuItem onClick={handlerFindOnTidal}>
           <ListItemIcon>
-            <img
-              alt="Tidal"
+            <Box
+              alt=""
+              component="img"
               src={TidalIcon}
-              style={{ filter: 'invert(1)', width: 20, height: 20 }}
+              sx={{ ...brandIconSx, height: 20, width: 20 }}
             />
           </ListItemIcon>
           <ListItemText>Find on Tidal</ListItemText>
@@ -369,18 +379,18 @@ export default function TrackContextMenu({
             onClick={handleRemoveFromPlaylist}
           >
             <ListItemIcon>
-              <Delete fontSize="small" htmlColor="red" />
+              <Delete color="error" fontSize="small" />
             </ListItemIcon>
-            <ListItemText style={{ color: 'red' }}>
+            <ListItemText sx={{ color: 'error.main' }}>
               Remove from Playlist
             </ListItemText>
           </MenuItem>
         ) : (
           <MenuItem onClick={handleDeleteClick}>
             <ListItemIcon>
-              <Delete fontSize="small" htmlColor="red" />
+              <Delete color="error" fontSize="small" />
             </ListItemIcon>
-            <ListItemText style={{ color: 'red' }}>
+            <ListItemText sx={{ color: 'error.main' }}>
               Remove from Library
             </ListItemText>
           </MenuItem>

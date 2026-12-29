@@ -6,15 +6,18 @@ import React, {
   useState,
 } from 'react';
 import { Box } from '@mui/material';
-import { useSettings, saveSettings } from '../queries';
+import { getSettingsSnapshot, useSettings, saveSettings } from '../queries';
 import { useUIStore } from '../stores';
 import {
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_PREFERRED_VAR,
   SIDEBAR_WIDTH_CSS,
+  SIDEBAR_MIN_WIDTH,
   clampSidebarWidth,
+  sidebarMaxWidth,
 } from '../utils/sidebarWidth';
 import { ABOVE_PLAYER_HEIGHT } from '../styles/layout';
+import { valueAfterKey } from '../utils/keyboard';
 
 function applyPreferredWidth(width: number) {
   document.documentElement.style.setProperty(
@@ -135,16 +138,39 @@ export default function SidebarResizeHandle() {
     applyPreferredWidth(drag.latest);
   };
 
+  const width = clampSidebarWidth(preferredWidth, window.innerWidth);
+  const maxWidth = sidebarMaxWidth(window.innerWidth);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Quick presses can arrive before the last one has rendered.
+    const latest = getSettingsSnapshot()?.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH;
+    const current = clampSidebarWidth(latest, window.innerWidth);
+    const next = valueAfterKey(e, current, {
+      decrease: 'ArrowLeft',
+      increase: 'ArrowRight',
+      max: maxWidth,
+      min: SIDEBAR_MIN_WIDTH,
+      step: 10,
+    });
+    if (next === null) return;
+    e.preventDefault();
+    saveSettings({ sidebarWidth: next });
+  };
+
   if (!visible) return null;
 
   return (
     <Box
       aria-label="Resize sidebar"
       aria-orientation="vertical"
+      aria-valuemax={maxWidth}
+      aria-valuemin={SIDEBAR_MIN_WIDTH}
+      aria-valuenow={width}
       className="hihat-resize-handle"
       data-resizing={dragging ? '' : undefined}
       data-testid="sidebar-resize-handle"
       onDoubleClick={() => saveSettings({ sidebarWidth: null })}
+      onKeyDown={handleKeyDown}
       onLostPointerCapture={finishDrag}
       onPointerCancel={finishDrag}
       onPointerDown={handlePointerDown}
@@ -160,6 +186,7 @@ export default function SidebarResizeHandle() {
         zIndex: (t) => t.zIndex.drawer + 1,
         WebkitAppRegion: 'no-drag',
       }}
+      tabIndex={0}
     />
   );
 }

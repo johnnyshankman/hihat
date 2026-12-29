@@ -135,7 +135,8 @@ test.describe('Library task resilience', () => {
         30000,
       );
       expect(await libraryFilePaths(next.page)).not.toContain(removedPath);
-      await expect(panel(next.page)).toHaveCount(0, { timeout: 10000 });
+      await next.page.getByTestId('library-task-close').click();
+      await expect(panel(next.page)).toHaveCount(0);
       // A finished rescan clears the marker: nothing to offer next time.
       expect(
         fs.existsSync(path.join(path.dirname(DB_PATH), 'library-task.json')),
