@@ -22,7 +22,6 @@ import Box from '@mui/material/Box';
 import ListItemText from '@mui/material/ListItemText';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
-import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import useTrackListKeyboard, {
   scrollRowIntoView,
   trackRowId,
@@ -339,11 +338,6 @@ export default function VirtualTable({
   const visibleColumns = table.getVisibleLeafColumns();
   const visibleColumnCount = visibleColumns.length;
 
-  // The column with the speaker icon that marks the current song.
-  const markerColumnId = (
-    visibleColumns.find((c) => c.id === 'title') ?? visibleColumns[0]
-  )?.id;
-
   // Neighbors of the column whose header menu is open
   const headerMenuIndex = visibleColumns.findIndex(
     (c) => c.id === headerMenuColumnId,
@@ -556,9 +550,6 @@ export default function VirtualTable({
                         className="vt-td"
                         style={{ width: cell.column.getSize() }}
                       >
-                        {isPlaying && cell.column.id === markerColumnId && (
-                          <VolumeUpIcon className="vt-playing-icon" />
-                        )}
                         {flexRender(
                           cell.column.columnDef.cell,
                           cell.getContext(),

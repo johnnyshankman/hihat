@@ -197,9 +197,25 @@
   outline-offset: -2px;
 }
 
-/* The speaker beside the current song */
+/*
+ * The bar at the left edge of the current song. The stripes are too faint to
+ * be the only thing that marks it. It's on the first cell because a table row
+ * can't position a pseudo-element.
+ */
+:is(.vt-row-playing, .vt-row-playing-selected) > .vt-td:first-child {
+  position: relative;
+}
+
+:is(.vt-row-playing, .vt-row-playing-selected) > .vt-td:first-child::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background-color: var(--vt-text-primary);
+}
+
+/* In Albums, a speaker takes the place of the current song's track number. */
 .vt-playing-icon.MuiSvgIcon-root {
-  margin-right: 4px;
   font-size: 14px;
   vertical-align: -2.5px;
 }
