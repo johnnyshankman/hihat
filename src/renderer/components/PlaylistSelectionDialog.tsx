@@ -6,6 +6,7 @@ import {
   DialogActions,
   Button,
   List,
+  ListItem,
   ListItemText,
   ListItemButton,
   TextField,
@@ -123,17 +124,18 @@ export default function PlaylistSelectionDialog({
             </Typography>
             <List sx={{ maxHeight: 300, overflow: 'auto' }}>
               {userPlaylists.map((playlist) => (
-                <ListItemButton
-                  key={playlist.id}
-                  data-playlist-id={playlist.id}
-                  data-testid={`playlist-option-${playlist.id}`}
-                  onClick={() => handleAddToPlaylist(playlist.id)}
-                >
-                  <ListItemText
-                    primary={playlist.name}
-                    secondary={`${playlist.trackIds.length} tracks`}
-                  />
-                </ListItemButton>
+                <ListItem key={playlist.id} disablePadding>
+                  <ListItemButton
+                    data-playlist-id={playlist.id}
+                    data-testid={`playlist-option-${playlist.id}`}
+                    onClick={() => handleAddToPlaylist(playlist.id)}
+                  >
+                    <ListItemText
+                      primary={playlist.name}
+                      secondary={`${playlist.trackIds.length} tracks`}
+                    />
+                  </ListItemButton>
+                </ListItem>
               ))}
             </List>
           </>

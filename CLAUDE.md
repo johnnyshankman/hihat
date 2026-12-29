@@ -123,6 +123,7 @@ e2e/                        # Playwright E2E tests
 - **Contrast:** don't dim text with `opacity`; `text.secondary` is already as faint as it can be. Text needs 4.5:1, outlines and icons 3:1, in both themes.
 - **Space** plays and pauses through `usePlayPauseKey`, not a menu accelerator, which would also catch spaces typed into text fields.
 - **Motion:** `settings.reduceMotion` or the macOS setting turns off CSS animations (`App.css`). Animation driven by JavaScript must check both itself. Nothing may move while the music is paused.
+- **Enforced on PRs:** `e2e/accessibility.spec.ts` runs axe (WCAG 2.2 A and AA) on every main screen in both themes, and backs the claim in the README. Add new screens, menus and dialogs to it, and fix what it finds instead of turning rules off. axe can't judge everything, so the rules above still apply.
 
 ### Client State (Zustand 5)
 Zustand stores hold **UI and playback runtime state only**. Server-owned data (tracks, playlists, settings rows) lives in TanStack Query — see the section above.
