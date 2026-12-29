@@ -333,6 +333,28 @@ export function closeMiniPlayerWindow(): void {
 }
 
 /**
+ * Close the mini player and bring the main window forward
+ */
+function returnToMainWindow(): void {
+  closeMiniPlayerWindow();
+  if (!isTestHidden && mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+  }
+}
+
+/**
+ * Open the mini player, or go back to the main window if it's already open
+ */
+export function toggleMiniPlayer(): void {
+  if (miniPlayerWindow) {
+    returnToMainWindow();
+  } else {
+    createMiniPlayerWindow();
+  }
+}
+
+/**
  * Update the current track
  * @param track - Track data
  */
@@ -388,11 +410,7 @@ export function setupMiniPlayerHandlers(): void {
   // Close mini player
   registerIpcHandler('miniPlayer:close', async () => {
     try {
-      closeMiniPlayerWindow();
-      if (!isTestHidden && mainWindow && !mainWindow.isDestroyed()) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-      }
+      returnToMainWindow();
     } catch (error) {
       console.error('Error closing mini player:', error);
     }

@@ -152,6 +152,21 @@ test.describe('MiniPlayer Synchronization', () => {
       miniPlayerPage.locator('button svg[data-testid="PauseIcon"]'),
     ).toBeVisible({ timeout: 15000 });
 
+    // The menu item closes the MiniPlayer and opens it again. Playwright can't
+    // press its shortcut, so click it.
+    const clickMenuItem = () =>
+      app.evaluate(({ Menu }) => {
+        const item = Menu.getApplicationMenu()
+          ?.items.flatMap(({ submenu }) => submenu?.items ?? [])
+          .find(({ label }) => label === 'toggle mini player');
+        item?.click();
+        return item?.accelerator;
+      });
+    expect(await clickMenuItem()).toBe('CmdOrCtrl+Shift+M');
+    await expect.poll(() => app.windows().length).toBe(1);
+    await clickMenuItem();
+    await expect.poll(() => app.windows().length).toBe(2);
+
     await closeMiniPlayerAndApp(page, app);
   });
 });
