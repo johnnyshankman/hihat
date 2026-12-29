@@ -54,12 +54,13 @@ export default function LibraryWelcome() {
         data-testid="welcome-scan-progress"
         sx={{ width: '100%', maxWidth: 360, animation: fadeIn('fast') }}
       >
-        <Typography sx={{ fontWeight: 500, mb: 2 }} variant="h6">
+        <Typography component="h2" sx={{ fontWeight: 500, mb: 2 }} variant="h6">
           Building your library…
         </Typography>
         {/* Always determinate: switching from indeterminate makes MUI
             animate the bar back from full width. */}
         <LinearProgress
+          aria-label="Building your library"
           sx={{ borderRadius: 2, height: 4, mb: 1.5 }}
           value={pct}
           variant="determinate"
@@ -74,7 +75,7 @@ export default function LibraryWelcome() {
   } else {
     body = (
       <Box sx={{ animation: fadeIn('fast') }}>
-        <Typography sx={{ fontWeight: 500, mb: 1 }} variant="h6">
+        <Typography component="h2" sx={{ fontWeight: 500, mb: 1 }} variant="h6">
           Welcome to hihat
         </Typography>
         <Typography

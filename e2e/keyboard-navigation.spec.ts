@@ -80,5 +80,13 @@ test('a song can be found, played, paused and acted on without a mouse', async (
   await page.keyboard.press('Shift+F6');
   await expect(secondSongs).toBeFocused();
 
+  // The arrow keys resize the sidebar, however quickly they're pressed.
+  const divider = page.getByTestId('sidebar-resize-handle');
+  const width = Number(await divider.getAttribute('aria-valuenow'));
+  await divider.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(divider).toHaveAttribute('aria-valuenow', String(width + 20));
+
   await TestHelpers.closeApp(app);
 });

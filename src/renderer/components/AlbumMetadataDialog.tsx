@@ -52,6 +52,11 @@ function AlbumMetadataForm({ album, onClose }: AlbumMetadataFormProps) {
     if (field === 'year') return !/^\d*$/.test(value);
     return field !== 'genre' && value === '';
   };
+  const errorText = (field: Field) => {
+    if (!isInvalid(field)) return undefined;
+    if (field === 'year') return 'Enter a year, like 1998';
+    return field === 'album' ? 'Enter an album name' : 'Enter an artist';
+  };
   const canSave =
     Object.keys(edits).length > 0 && !FIELDS.some(({ key }) => isInvalid(key));
 
@@ -101,6 +106,8 @@ function AlbumMetadataForm({ album, onClose }: AlbumMetadataFormProps) {
               autoFocus={index === 0}
               error={isInvalid(key)}
               fullWidth
+              helperText={errorText(key)}
+              id={`album-${key}`}
               label={label}
               margin="dense"
               onChange={(e) => setEdits({ ...edits, [key]: e.target.value })}

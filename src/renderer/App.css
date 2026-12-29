@@ -65,6 +65,17 @@
   transition-delay: 0ms;
 }
 
+.hihat-resize-handle:focus {
+  outline: none;
+}
+
+/* For the keyboard: the same line, at full strength. */
+.hihat-resize-handle:focus-visible::after {
+  background-color: var(--resize-line-focus-color);
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
 @keyframes hihat-fade-in {
   from {
     opacity: 0;

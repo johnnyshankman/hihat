@@ -3,6 +3,7 @@ import { IconButton, InputAdornment, TextField } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import { useDebouncedValue } from '../utils/hooks';
+import { hitAreaSx, mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { hoverTransition } from '../styles/motion';
 import focusByTestId from '../utils/focusByTestId';
 
@@ -10,6 +11,8 @@ interface SearchBarProps {
   initialValue: string;
   onDebouncedChange: (value: string) => void;
   onClose: () => void;
+  /** Names the field for screen readers. */
+  label?: string;
   placeholder?: string;
 }
 
@@ -22,6 +25,7 @@ function SearchBar({
   initialValue,
   onDebouncedChange,
   onClose,
+  label = 'Search songs',
   placeholder = 'Filter tracks',
 }: SearchBarProps) {
   const [value, setValue] = useState(initialValue);
@@ -59,7 +63,7 @@ function SearchBar({
       placeholder={placeholder}
       size="small"
       slotProps={{
-        htmlInput: { 'data-testid': 'search-input' },
+        htmlInput: { 'aria-label': label, 'data-testid': 'search-input' },
         input: {
           startAdornment: (
             <InputAdornment position="start" sx={{ mr: 0.5 }}>
@@ -67,7 +71,6 @@ function SearchBar({
                 sx={{
                   fontSize: 16,
                   color: 'text.secondary',
-                  opacity: 0.6,
                 }}
               />
             </InputAdornment>
@@ -75,19 +78,14 @@ function SearchBar({
           endAdornment: value ? (
             <InputAdornment position="end">
               <IconButton
+                aria-label="Clear search"
                 edge="end"
                 onClick={handleClear}
                 size="small"
                 sx={{
+                  ...hitAreaSx,
+                  ...mutedIconButtonSx,
                   padding: '2px',
-                  color: 'text.secondary',
-                  opacity: 0.6,
-                  transition: hoverTransition.leave('opacity'),
-                  '&:hover': {
-                    opacity: 1,
-                    backgroundColor: 'transparent',
-                    transition: hoverTransition.enter('opacity'),
-                  },
                 }}
               >
                 <CloseIcon sx={{ fontSize: 14 }} />
@@ -112,8 +110,8 @@ function SearchBar({
           '& fieldset': {
             borderColor: (t) =>
               t.palette.mode === 'dark'
-                ? 'rgba(255, 255, 255, 0.1)'
-                : 'rgba(0, 0, 0, 0.12)',
+                ? 'rgba(255, 255, 255, 0.35)'
+                : 'rgba(0, 0, 0, 0.45)',
             transition: hoverTransition.leave('border-color'),
           },
           '&:hover': {
@@ -126,8 +124,8 @@ function SearchBar({
               transition: hoverTransition.enter('border-color'),
               borderColor: (t) =>
                 t.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.2)'
-                  : 'rgba(0, 0, 0, 0.2)',
+                  ? 'rgba(255, 255, 255, 0.5)'
+                  : 'rgba(0, 0, 0, 0.6)',
             },
           },
           '&.Mui-focused': {
@@ -139,8 +137,8 @@ function SearchBar({
               borderWidth: '1px',
               borderColor: (t) =>
                 t.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.3)'
-                  : 'rgba(0, 0, 0, 0.3)',
+                  ? 'rgba(255, 255, 255, 0.8)'
+                  : 'rgba(0, 0, 0, 0.8)',
             },
           },
         },
@@ -148,7 +146,7 @@ function SearchBar({
           padding: '4px 0',
           '&::placeholder': {
             color: 'text.secondary',
-            opacity: 0.5,
+            opacity: 1,
           },
         },
       }}

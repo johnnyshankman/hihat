@@ -73,9 +73,10 @@ async function launchWithTempLibrary(): Promise<{
   });
   await page.getByTestId('welcome-scan').click();
   await TestHelpers.waitForTrackCount(page, INITIAL_SONGS, 30000);
-  // The first scan's outcome shows briefly in the panel, then clears, so
-  // each spec starts with nothing on screen.
-  await expect(panel(page)).toHaveCount(0, { timeout: 10000 });
+  // The first scan's outcome stays until dismissed. Clear it, so each spec
+  // starts with nothing on screen.
+  await page.getByTestId('library-task-close').click();
+  await expect(panel(page)).toHaveCount(0);
   return { app, page, libraryDir };
 }
 
@@ -140,7 +141,7 @@ test.describe('Background library tasks', () => {
       await page.getByTestId('library-task-expand').click();
       await expect(page.getByTestId('library-task-title')).toBeVisible();
 
-      // Finish: one batch update, a done state, then the panel leaves.
+      // Finish: one batch update, then a done state that stays until dismissed.
       await TestHelpers.setScanBatchDelay(app, 0);
       await expect(panel(page)).toHaveAttribute('data-phase', 'done', {
         timeout: 30000,
@@ -152,7 +153,8 @@ test.describe('Background library tasks', () => {
       await expect(panel(page)).toContainText('6 songs added.');
       await TestHelpers.settleAnimations(page);
       await TestHelpers.takeScreenshot(page, 'bg-tasks-panel-done');
-      await expect(panel(page)).toHaveCount(0, { timeout: 10000 });
+      await page.getByTestId('library-task-close').click();
+      await expect(panel(page)).toHaveCount(0);
 
       // Playback carried on through the whole scan.
       await TestHelpers.waitForPlaying(page);
@@ -278,7 +280,8 @@ test.describe('Background library tasks', () => {
       expect(
         fs.readdirSync(backupDir).filter((f) => f.endsWith('.mp3')),
       ).toHaveLength(INITIAL_SONGS);
-      await expect(panel(page)).toHaveCount(0, { timeout: 10000 });
+      await page.getByTestId('library-task-close').click();
+      await expect(panel(page)).toHaveCount(0);
     } finally {
       await cleanup(app, libraryDir, backupDir);
     }

@@ -173,8 +173,9 @@ test.describe('Change music folder', () => {
       timeout: 30000,
     });
     await expect(panel(page)).toContainText('your library was left as it was');
-    // Said once, in the panel, not again as a notification.
-    await expect(page.getByText('left as it was')).toHaveCount(1);
+    // Said once, in the panel and to screen readers, not again as a
+    // notification.
+    await expect(page.getByText('left as it was')).toHaveCount(2);
     expect(await snapshot(page)).toEqual(before);
     await page.getByTestId('library-task-close').click();
     await TestHelpers.closeSettings(page);

@@ -82,11 +82,11 @@ test.describe('Column Visibility', () => {
     await page.waitForSelector('[role="menu"]', { timeout: 5000 });
 
     // Menu items exist for the expected columns
-    const menuItems = page.locator('[role="menu"] [role="menuitem"]');
+    const menuItems = page.locator('[role="menu"] [role="menuitemcheckbox"]');
     expect(await menuItems.count()).toBeGreaterThan(3);
     const menuText = await page.evaluate(() => {
       const items = document.querySelectorAll(
-        '[role="menu"] [role="menuitem"]',
+        '[role="menu"] [role="menuitemcheckbox"]',
       );
       return Array.from(items).map((item) => item.textContent?.trim() || '');
     });
@@ -96,7 +96,9 @@ test.describe('Column Visibility', () => {
     expect(menuText).toContain('Genre');
 
     // Unchecking Genre hides the column
-    await page.locator('[role="menuitem"]', { hasText: 'Genre' }).click();
+    await page
+      .locator('[role="menuitemcheckbox"]', { hasText: 'Genre' })
+      .click();
     await expect.poll(() => getColumnHeaders(page)).not.toContain('Genre');
 
     // Close the menu by pressing Escape
@@ -109,7 +111,9 @@ test.describe('Column Visibility', () => {
       .first()
       .click({ button: 'right' });
     await page.waitForSelector('[role="menu"]', { timeout: 5000 });
-    await page.locator('[role="menuitem"]', { hasText: 'Genre' }).click();
+    await page
+      .locator('[role="menuitemcheckbox"]', { hasText: 'Genre' })
+      .click();
     await expect.poll(() => getColumnHeaders(page)).toContain('Genre');
 
     await TestHelpers.closeApp(app);

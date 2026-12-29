@@ -106,7 +106,7 @@ export default function MigrationDialog() {
 
           {!isComplete && (
             <Box sx={{ mt: 3, mb: 2 }}>
-              <LinearProgress />
+              <LinearProgress aria-label="Migrating from hihat v1" />
             </Box>
           )}
 

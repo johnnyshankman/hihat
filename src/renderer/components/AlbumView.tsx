@@ -145,9 +145,9 @@ function AlbumHeader({ album, layout, onOpenMenu, onPlay }: AlbumHeaderProps) {
       style={{ left: layout.artSize + ART_GAP, top: ALBUM_PADDING }}
     >
       <div className="album-header-text">
-        <h3 className="album-title" title={album.album}>
+        <h2 className="album-title" title={album.album}>
           {album.album}
-        </h3>
+        </h2>
         <div className="album-artist">{album.artist}</div>
         <div className="album-details">{details.join(' · ')}</div>
       </div>
@@ -479,13 +479,13 @@ export default function AlbumView({
                         return (
                           <div key={`disc-${row.disc}`} role="row">
                             <div role="gridcell">
-                              <h4
+                              <h3
                                 className="album-disc"
                                 style={{ height: rowHeight(row) }}
                               >
                                 <AlbumIcon aria-hidden sx={{ fontSize: 14 }} />
                                 Disc {row.disc}
-                              </h4>
+                              </h3>
                             </div>
                           </div>
                         );

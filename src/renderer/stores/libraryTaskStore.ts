@@ -7,9 +7,6 @@ import type {
   LibraryTaskRequest,
 } from '../../types/ipc';
 
-// How long a finished task's "done" state stays in the panel.
-const DONE_VISIBLE_MS = 2500;
-
 export type LibraryTaskView = LibraryTaskRequest & {
   phase: 'running' | 'done' | 'error';
   startedAt: number;
@@ -110,16 +107,6 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
         message,
       },
     });
-    // What carried over to a new folder is worth reading; it stays until
-    // dismissed.
-    if (task.kind === 'folderChange') return;
-    const { startedAt } = task;
-    setTimeout(() => {
-      const latest = get().task;
-      if (latest?.phase === 'done' && latest.startedAt === startedAt) {
-        set({ task: null });
-      }
-    }, DONE_VISIBLE_MS);
   },
 
   dismiss: () => set({ task: null }),
@@ -129,7 +116,7 @@ const useLibraryTaskStore = create<LibraryTaskStore>((set, get) => ({
   setMinimized: (minimized) => set({ minimized }),
 }));
 
-/** True while a task is running (not in its brief done/error state). */
+/** True while a task is running (not once it's done or failed). */
 export function selectTaskRunning(state: { task: LibraryTaskView | null }) {
   return state.task?.phase === 'running';
 }

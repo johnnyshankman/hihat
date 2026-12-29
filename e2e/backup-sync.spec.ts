@@ -94,7 +94,8 @@ async function launchWithLibrary(): Promise<{
   });
   await page.getByTestId('welcome-scan').click();
   await TestHelpers.waitForTrackCount(page, 12, 30000);
-  await expect(panel(page)).toHaveCount(0, { timeout: 10000 });
+  await page.getByTestId('library-task-close').click();
+  await expect(panel(page)).toHaveCount(0);
   return { app, page, libraryDir };
 }
 
@@ -116,9 +117,7 @@ async function backUp(
   });
   const text = (await panel(page).textContent()) ?? '';
   if (screenshot) await TestHelpers.takeScreenshot(page, screenshot);
-  if (expectPhase === 'error') {
-    await page.getByTestId('library-task-close').click();
-  }
+  await page.getByTestId('library-task-close').click();
   await TestHelpers.closeSettings(page);
   return text;
 }
@@ -467,7 +466,8 @@ test.describe('Backup sync', () => {
     try {
       await page.getByTestId('welcome-scan').click();
       await TestHelpers.waitForTrackCount(page, 3, 30000);
-      await expect(panel(page)).toHaveCount(0, { timeout: 10000 });
+      await page.getByTestId('library-task-close').click();
+      await expect(panel(page)).toHaveCount(0);
 
       expect(
         await backUp(app, page, parent, { expectPhase: 'error' }),

@@ -189,6 +189,8 @@ Everything in hihat also works without a mouse. Press `Tab` to move between cont
 
 In Albums, `Tab` goes from an album's buttons to its songs, then to the next album. `Up` and `Down` carry on from one album to the next.
 
+To resize the sidebar or the Browser panel, press `Tab` until its edge lights up, then use the arrow keys.
+
 `Shift+F10` also opens the menu for a column header. On most Mac keyboards, hold `fn` too for `F6` and `F10`.
 
 hihat also responds to **media keys** on your keyboard and **Bluetooth headphones**, and integrates with the **macOS Now Playing** widget for play/pause, skip, and previous controls.

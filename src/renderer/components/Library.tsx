@@ -40,7 +40,11 @@ import type {
 import SidebarToggle from './SidebarToggle';
 import ToolbarActions from './ToolbarActions';
 import Browser from './Browser';
+import NoSearchResults from './NoSearchResults';
 import SearchBar from './SearchBar';
+import SearchStatus from './SearchStatus';
+import ToolbarStat from './ToolbarStat';
+import visuallyHidden from '../styles/visuallyHidden';
 import VirtualTable from './VirtualTable';
 import TableSkeleton from './TableSkeleton';
 import LibraryWelcome from './LibraryWelcome';
@@ -782,20 +786,21 @@ export default function Library() {
         }}
       >
         <SidebarToggle isOpen={drawerOpen} onToggle={onDrawerToggle} />
-        {!drawerOpen && (
-          <Typography
-            sx={{
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              userSelect: 'none',
-              flexShrink: 0,
-            }}
-            variant="h2"
-          >
-            {isAlbumView ? 'Albums' : 'Songs'}
-          </Typography>
-        )}
+        {/* The open sidebar already shows this; screen readers still need it. */}
+        <Typography
+          component="h1"
+          style={drawerOpen ? visuallyHidden : undefined}
+          sx={{
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            userSelect: 'none',
+            flexShrink: 0,
+          }}
+          variant="h2"
+        >
+          {isAlbumView ? 'Albums' : 'Songs'}
+        </Typography>
         {hasTracks && (
           <Box
             sx={{
@@ -805,79 +810,20 @@ export default function Library() {
               gap: 1,
             }}
           >
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                borderRadius: '8px',
-                backgroundColor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? theme.palette.grey[800]
-                    : theme.palette.grey[200],
-                px: 1.5,
-                height: 22,
-                justifyContent: 'center',
-                userSelect: 'none',
-                flexShrink: 0,
-              }}
-            >
-              <Typography
-                sx={{
-                  color: (theme) => theme.palette.text.secondary,
-                  lineHeight: 1,
-                  fontSize: '13px',
-                }}
-                variant="body2"
-              >
-                {data.length.toLocaleString()}&nbsp;
-              </Typography>
-              <Box
-                component="span"
-                sx={{
-                  color: (theme) => theme.palette.text.secondary,
-                  display: 'inline-flex',
-                }}
-              >
+            <ToolbarStat
+              icon={
                 <MaterialSymbolIcon
                   fontSize={16}
                   icon="music_note_2"
                   weight={100}
                 />
-              </Box>
-            </Box>
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                borderRadius: '8px',
-                backgroundColor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? theme.palette.grey[800]
-                    : theme.palette.grey[200],
-                px: 1.5,
-                height: 22,
-                justifyContent: 'center',
-                userSelect: 'none',
-                flexShrink: 0,
-              }}
+              }
             >
-              <Typography
-                sx={{
-                  color: (theme) => theme.palette.text.secondary,
-                  lineHeight: 1,
-                  fontSize: '13px',
-                }}
-                variant="body2"
-              >
-                {totalHours}&nbsp;
-              </Typography>
-              <AccessTimeIcon
-                sx={{
-                  fontSize: 14,
-                  color: (theme) => theme.palette.text.secondary,
-                }}
-              />
-            </Box>
+              {data.length.toLocaleString()}
+            </ToolbarStat>
+            <ToolbarStat icon={<AccessTimeIcon sx={{ fontSize: 14 }} />}>
+              {totalHours}
+            </ToolbarStat>
           </Box>
         )}
         {showSearch && (
@@ -929,20 +875,7 @@ export default function Library() {
   } else if (!hasTracks) {
     emptyStateContent = <LibraryWelcome />;
   } else {
-    emptyStateContent = (
-      <Box
-        sx={{
-          animation: fadeIn('fast'),
-          display: 'flex',
-          justifyContent: 'center',
-          pt: 6,
-        }}
-      >
-        <Typography color="text.secondary" variant="body2">
-          No songs match your search.
-        </Typography>
-      </Box>
-    );
+    emptyStateContent = <NoSearchResults />;
   }
 
   const handleBrowserClose = useCallback(
@@ -991,6 +924,8 @@ export default function Library() {
         backgroundColor: (theme) => theme.palette.background.default,
       }}
     >
+      <SearchStatus query={globalFilter} tracks={data} />
+
       {/* Main content area */}
       <Box
         sx={{

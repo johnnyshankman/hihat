@@ -148,7 +148,10 @@ export default function MainLayout() {
         <CssBaseline />
         <GlobalStyles
           styles={(t) => ({
-            ':root': { '--resize-line-color': t.palette.resizeLine },
+            ':root': {
+              '--resize-line-color': t.palette.resizeLine,
+              '--resize-line-focus-color': t.palette.text.primary,
+            },
           })}
         />
         <Sidebar />

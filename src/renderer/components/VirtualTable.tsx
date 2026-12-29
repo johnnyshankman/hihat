@@ -18,8 +18,10 @@ import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import Menu from '@mui/material/Menu';
 import Divider from '@mui/material/Divider';
 import MenuItem from '@mui/material/MenuItem';
-import Checkbox from '@mui/material/Checkbox';
+import Box from '@mui/material/Box';
 import ListItemText from '@mui/material/ListItemText';
+import CheckBoxIcon from '@mui/icons-material/CheckBox';
+import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import useTrackListKeyboard, {
   scrollRowIntoView,
@@ -646,10 +648,22 @@ export default function VirtualTable({
           return (
             <MenuItem
               key={id}
+              aria-checked={isVisible}
               dense
               onClick={() => onColumnVisibilityChange(id, !isVisible)}
+              role="menuitemcheckbox"
             >
-              <Checkbox checked={isVisible} size="small" />
+              {/* Only a picture of a checkbox: the item itself is the control. */}
+              <Box sx={{ display: 'flex', p: '9px' }}>
+                {isVisible ? (
+                  <CheckBoxIcon color="primary" fontSize="small" />
+                ) : (
+                  <CheckBoxOutlineBlankIcon
+                    fontSize="small"
+                    sx={{ color: 'text.secondary' }}
+                  />
+                )}
+              </Box>
               <ListItemText>{col.header as string}</ListItemText>
             </MenuItem>
           );

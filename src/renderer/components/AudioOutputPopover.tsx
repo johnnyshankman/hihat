@@ -127,7 +127,6 @@ export default function AudioOutputPopover({
             letterSpacing: '0.5px',
             textTransform: 'uppercase',
             color: (t) => t.palette.text.secondary,
-            opacity: 0.7,
             userSelect: 'none',
           }}
         >

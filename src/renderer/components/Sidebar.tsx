@@ -37,7 +37,7 @@ import {
 import WindowControls from './WindowControls';
 import RenamePlaylistDialog from './RenamePlaylistDialog';
 import CreatePlaylistDialog from './CreatePlaylistDialog';
-import { mutedIconButtonSx } from '../styles/iconButtonStyles';
+import { hitAreaSx, mutedIconButtonSx } from '../styles/iconButtonStyles';
 import { fadeIn, hoverTransition } from '../styles/motion';
 import focusByTestId from '../utils/focusByTestId';
 import { SIDEBAR_WIDTH_CSS } from '../utils/sidebarWidth';
@@ -372,6 +372,7 @@ export default function Sidebar() {
                   onClick={() => setSettingsOpen(!settingsOpen)}
                   size="small"
                   sx={{
+                    ...hitAreaSx,
                     ...mutedIconButtonSx,
                     padding: 0,
                   }}
@@ -385,6 +386,7 @@ export default function Sidebar() {
                   onClick={toggleSidebar}
                   size="small"
                   sx={{
+                    ...hitAreaSx,
                     ...mutedIconButtonSx,
                     // Cancels the icon's built-in margin, so its visible
                     // edge lines up with the highlight below.
@@ -399,6 +401,7 @@ export default function Sidebar() {
           </Box>
 
           <List
+            component="div"
             sx={{
               flexGrow: 1,
               paddingTop: 0,
@@ -419,14 +422,14 @@ export default function Sidebar() {
                 }}
               >
                 <Typography
+                  component="h2"
                   sx={{
                     flexGrow: 1,
                     fontSize: '11px',
                     fontWeight: 600,
                     letterSpacing: '0.5px',
                     textTransform: 'uppercase',
-                    color: (t) => t.palette.text.secondary,
-                    opacity: 0.7,
+                    color: 'text.secondary',
                     userSelect: 'none',
                   }}
                   variant="caption"
@@ -478,14 +481,14 @@ export default function Sidebar() {
                 }}
               >
                 <Typography
+                  component="h2"
                   sx={{
                     flexGrow: 1,
                     fontSize: '11px',
                     fontWeight: 600,
                     letterSpacing: '0.5px',
                     textTransform: 'uppercase',
-                    color: (t) => t.palette.text.secondary,
-                    opacity: 0.7,
+                    color: 'text.secondary',
                     userSelect: 'none',
                   }}
                   variant="caption"
@@ -498,6 +501,7 @@ export default function Sidebar() {
                     onClick={handleAddPlaylistClick}
                     size="small"
                     sx={{
+                      ...hitAreaSx,
                       ...mutedIconButtonSx,
                       p: 0,
                       // Cancels the icon's built-in margin (see above).
