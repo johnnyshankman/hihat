@@ -120,14 +120,14 @@ function Section({ children, title }: SectionProps) {
 
 interface SettingRowProps {
   caption?: React.ReactNode;
-  captionId: string;
+  captionId?: string;
   children: React.ReactNode;
-  /** Space between the text and the control. */
-  gap?: number;
   /** Render as a label so clicking anywhere on the row flips its switch. */
   isLabel?: boolean;
   label: string;
   labelId: string;
+  /** Shown while any part of the row is hovered or focused. */
+  tooltip?: string;
 }
 
 /**
@@ -165,18 +165,18 @@ function SettingRow({
   caption,
   captionId,
   children,
-  gap = 3,
   isLabel = false,
   label,
   labelId,
+  tooltip,
 }: SettingRowProps) {
-  return (
+  const row = (
     <Box
       component={isLabel ? 'label' : 'div'}
       sx={{
         alignItems: 'center',
         display: 'flex',
-        gap,
+        gap: 3,
         minHeight: 38,
         py: 0.75,
         '& + &': {
@@ -203,36 +203,50 @@ function SettingRow({
       {children}
     </Box>
   );
+  if (!tooltip) return row;
+  return (
+    <Tooltip describeChild placement="right" title={<span>{tooltip}</span>}>
+      {row}
+    </Tooltip>
+  );
 }
 
-interface ButtonRowProps {
-  /** Button text. Read together with the label, e.g. "Add" + "Songs". */
+interface ActionButtonProps {
+  /** Button text. */
   action: string;
-  caption?: React.ReactNode;
+  /** Accessible name, for when the button text alone doesn't say enough. */
+  ariaLabel?: string;
+  /** Id of the setting's label, read after the button text. */
+  labelId?: string;
+  /** Id of a visible caption that also describes the button. */
+  captionId?: string;
   destructive?: boolean;
   /** Longer explanation, shown on hover and focus. */
   details?: string;
   /** Why the button can't be used right now. Disables it when set. */
   disabledReason?: string;
-  label: string;
+  /** Fill the space available, sharing it equally with its neighbors. */
+  fill?: boolean;
   onClick: () => void;
   /** What the user stands to lose, set apart below the details. */
   warning?: string;
 }
 
-function ButtonRow({
+function ActionButton({
   action,
-  caption,
+  ariaLabel,
+  captionId,
   destructive = false,
   details = '',
   disabledReason,
-  label,
+  fill = false,
+  labelId,
   onClick,
   warning,
-}: ButtonRowProps) {
+}: ActionButtonProps) {
   const id = useId();
   const describedBy = [
-    caption && `${id}-caption`,
+    captionId,
     (details || disabledReason) && `${id}-details`,
   ].filter(Boolean);
   const disabled = Boolean(disabledReason);
@@ -250,48 +264,8 @@ function ButtonRow({
       </>
     )
   );
-  const button = (
-    <Button
-      aria-describedby={describedBy.join(' ') || undefined}
-      aria-labelledby={`${id}-action ${id}-label`}
-      disabled={disabled}
-      disableRipple
-      onClick={onClick}
-      size="small"
-      sx={{
-        backgroundColor: (t) => alpha(t.palette.text.primary, 0.08),
-        borderRadius: '6px',
-        color: (t) => {
-          if (!destructive) return t.palette.text.primary;
-          // error.main is too low-contrast at this size on the button.
-          return t.palette.mode === 'dark'
-            ? t.palette.error.light
-            : t.palette.error.dark;
-        },
-        fontSize: '12px',
-        fontWeight: 500,
-        lineHeight: '16px',
-        minWidth: 72,
-        px: 1.25,
-        py: 0.5,
-        '&:hover': {
-          backgroundColor: (t) => alpha(t.palette.text.primary, 0.16),
-        },
-        '&.Mui-focusVisible': focusRing,
-      }}
-    >
-      <span id={`${id}-action`}>{action}</span>
-    </Button>
-  );
   return (
-    <SettingRow
-      caption={caption}
-      captionId={`${id}-caption`}
-      // The long reset caption needs the width to stay on two lines.
-      gap={destructive ? 1.5 : undefined}
-      label={label}
-      labelId={`${id}-label`}
-    >
+    <>
       {/* Always present, so screen readers get it without the tooltip open. */}
       {explanation && (
         <span hidden id={`${id}-details`}>
@@ -299,46 +273,145 @@ function ButtonRow({
         </span>
       )}
       {/* Disabled buttons ignore the pointer, so the wrapper handles it. */}
-      <Tooltip describeChild placement="right" title={explanation}>
+      <Tooltip
+        describeChild
+        // Below a button in a group, the tooltip lies over the next settings.
+        // Let the pointer through so it never blocks them.
+        disableInteractive={fill}
+        placement={fill ? 'bottom' : 'right'}
+        title={explanation}
+      >
         <Box
           component="span"
           sx={{
             cursor: disabled ? 'not-allowed' : undefined,
             display: 'inline-flex',
-            flexShrink: 0,
+            ...(fill ? { flex: '1 1 0', minWidth: 0 } : { flexShrink: 0 }),
           }}
         >
-          {button}
+          <Button
+            aria-describedby={describedBy.join(' ') || undefined}
+            aria-label={ariaLabel}
+            aria-labelledby={labelId ? `${id}-action ${labelId}` : undefined}
+            disabled={disabled}
+            disableRipple
+            fullWidth={fill}
+            onClick={onClick}
+            size="small"
+            sx={{
+              backgroundColor: (t) => alpha(t.palette.text.primary, 0.08),
+              borderRadius: '6px',
+              color: (t) => {
+                if (!destructive) return t.palette.text.primary;
+                // error.main is too low-contrast at this size on the button.
+                return t.palette.mode === 'dark'
+                  ? t.palette.error.light
+                  : t.palette.error.dark;
+              },
+              fontSize: '12px',
+              fontWeight: 500,
+              lineHeight: '16px',
+              minWidth: 72,
+              px: 1.25,
+              py: 0.5,
+              whiteSpace: 'nowrap',
+              '&:hover': {
+                backgroundColor: (t) => alpha(t.palette.text.primary, 0.16),
+              },
+              '&.Mui-focusVisible': focusRing,
+            }}
+          >
+            <span id={`${id}-action`}>{action}</span>
+          </Button>
         </Box>
       </Tooltip>
+    </>
+  );
+}
+
+interface ButtonRowProps
+  extends Omit<
+    ActionButtonProps,
+    'ariaLabel' | 'captionId' | 'fill' | 'labelId'
+  > {
+  caption?: React.ReactNode;
+  /** Read after the button text, e.g. "Change" + "Music Folder". */
+  label: string;
+}
+
+function ButtonRow({
+  action,
+  caption,
+  destructive,
+  details,
+  disabledReason,
+  label,
+  onClick,
+  warning,
+}: ButtonRowProps) {
+  const id = useId();
+  return (
+    <SettingRow
+      caption={caption}
+      captionId={`${id}-caption`}
+      label={label}
+      labelId={`${id}-label`}
+    >
+      <ActionButton
+        action={action}
+        captionId={caption ? `${id}-caption` : undefined}
+        destructive={destructive}
+        details={details}
+        disabledReason={disabledReason}
+        labelId={`${id}-label`}
+        onClick={onClick}
+        warning={warning}
+      />
     </SettingRow>
   );
 }
 
+/** Several actions side by side, for ones that share the setting above. */
+function ButtonGroupRow({ children }: { children: React.ReactNode }) {
+  return (
+    <Box
+      sx={{
+        // Order matters: borderTop resets the color.
+        borderTop: '1px solid',
+        borderColor: (t) => alpha(t.palette.text.primary, 0.08),
+        display: 'flex',
+        gap: 1,
+        py: 1,
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
 interface SwitchRowProps {
-  caption?: React.ReactNode;
   checked: boolean;
+  /** Explanation, shown on hover and focus. */
+  details: string;
   label: string;
   onChange: () => void;
   testId: string;
 }
 
 function SwitchRow({
-  caption,
   checked,
+  details,
   label,
   onChange,
   testId,
 }: SwitchRowProps) {
   const id = useId();
   return (
-    <SettingRow
-      caption={caption}
-      captionId={`${id}-caption`}
-      isLabel
-      label={label}
-      labelId={`${id}-label`}
-    >
+    <SettingRow isLabel label={label} labelId={`${id}-label`} tooltip={details}>
+      {/* Always present, so screen readers get it without the tooltip open. */}
+      <span hidden id={`${id}-details`}>
+        {details}
+      </span>
       <Switch
         checked={checked}
         data-testid={testId}
@@ -346,7 +419,7 @@ function SwitchRow({
         size="small"
         slotProps={{
           input: {
-            'aria-describedby': caption ? `${id}-caption` : undefined,
+            'aria-describedby': `${id}-details`,
             'aria-labelledby': `${id}-label`,
           },
         }}
@@ -739,43 +812,47 @@ export default function Settings({ onClose }: SettingsProps) {
                 : undefined
             }
           />
-          <ButtonRow
-            action={runningKind === 'import' ? 'Importing…' : 'Add'}
-            caption="Copies new music to your library"
-            details="Copies songs or folders into your music folder. The originals stay where they are, and duplicates are skipped."
-            disabledReason={libraryReason}
-            label="Add Songs"
-            onClick={handleAddSongs}
-          />
-          <ButtonRow
-            action={runningKind === 'scan' ? 'Scanning…' : 'Rescan'}
-            caption="Checks your music folder for changes"
-            details="Checks your music folder for new, changed, and removed files."
-            disabledReason={libraryReason}
-            label="Rescan Library"
-            onClick={handleRescanLibrary}
-          />
-          <ButtonRow
-            action={runningKind === 'backup' ? 'Backing Up…' : 'Back Up'}
-            caption="Mirrors your library, including removals"
-            details="Copies new and changed songs to the folder or drive you pick. Songs you’ve removed from your library move to a .hihat-trash folder there until your next backup."
-            disabledReason={libraryReason}
-            label="Backup Library"
-            onClick={handleBackupLibrary}
-          />
+          <ButtonGroupRow>
+            <ActionButton
+              action={runningKind === 'import' ? 'Importing…' : 'Add Songs'}
+              ariaLabel={runningKind === 'import' ? undefined : 'Add Songs'}
+              details="Copies songs or folders into your music folder. The originals stay where they are, and duplicates are skipped."
+              disabledReason={libraryReason}
+              fill
+              onClick={handleAddSongs}
+            />
+            <ActionButton
+              action={runningKind === 'scan' ? 'Scanning…' : 'Rescan'}
+              ariaLabel={runningKind === 'scan' ? undefined : 'Rescan Library'}
+              details="Checks your music folder for new, changed, and removed files."
+              disabledReason={libraryReason}
+              fill
+              onClick={handleRescanLibrary}
+            />
+            <ActionButton
+              action={runningKind === 'backup' ? 'Backing Up…' : 'Back Up'}
+              ariaLabel={
+                runningKind === 'backup' ? undefined : 'Backup Library'
+              }
+              details="Copies new and changed songs to the folder or drive you pick. Songs you’ve removed from your library move to a .hihat-trash folder there until your next backup."
+              disabledReason={libraryReason}
+              fill
+              onClick={handleBackupLibrary}
+            />
+          </ButtonGroupRow>
         </Section>
 
         <Section title="Display">
           <SwitchRow
-            caption="Easier on the eyes"
             checked={theme === 'dark'}
+            details="Easier on the eyes."
             label="Dark Theme"
             onChange={handleThemeChange}
             testId="theme-toggle"
           />
           <SwitchRow
-            caption="Keeps multi-artist albums in order"
             checked={sortArtistByAlbumArtist}
+            details="Keeps multi-artist albums in order."
             label="Sort Artist Column by Album Artist"
             onChange={handleSortArtistByAlbumArtistChange}
             testId="sort-artist-by-album-artist-toggle"
@@ -822,8 +899,8 @@ export default function Settings({ onClose }: SettingsProps) {
         <Section title="Advanced">
           <ButtonRow
             action="Reset"
-            caption="Clears play counts, playlists, and settings. Your music files are never touched."
             destructive
+            details="Clears play counts, playlists, and settings. Your music files are never touched."
             disabledReason={taskReason}
             label="Reset Database"
             onClick={handleResetDatabase}

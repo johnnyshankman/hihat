@@ -39,10 +39,24 @@ test.describe('Settings', () => {
 
     await TestHelpers.navigateToView(page, 'settings');
 
-    // Helper text
-    await expect(
-      page.getByText('Keeps multi-artist albums in order'),
-    ).toBeVisible();
+    // Explanations stay out of the way until their setting is hovered.
+    const tooltips = page.getByRole('tooltip');
+    const expectOnlyTooltip = async (text: string | RegExp) => {
+      await expect(tooltips.filter({ hasText: text })).toBeVisible();
+      // The previous one fades out as the next appears.
+      await expect(tooltips).toHaveCount(1);
+    };
+    await expect(tooltips).toHaveCount(0);
+    await page.getByText('Dark Theme', { exact: true }).hover();
+    await expectOnlyTooltip('Easier on the eyes.');
+    await page.getByRole('button', { name: 'Reset Database' }).hover();
+    await expectOnlyTooltip(/^Clears play counts/);
+    await TestHelpers.takeScreenshot(page, 'settings-reset-tooltip');
+    await page
+      .getByText('Sort Artist Column by Album Artist', { exact: true })
+      .hover();
+    await expectOnlyTooltip('Keeps multi-artist albums in order.');
+    await TestHelpers.takeScreenshot(page, 'settings-sort-tooltip');
 
     // Toggle + label
     const toggle = page.locator(
