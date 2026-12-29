@@ -551,7 +551,7 @@ export default function Player() {
             title={currentTrack ? 'Open MiniPlayer' : ''}
           >
             <ButtonBase
-              aria-label="Open mini player"
+              aria-label="Open hihat mini player"
               data-testid="open-mini-player"
               disabled={!currentTrack}
               disableRipple
