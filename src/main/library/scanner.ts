@@ -10,6 +10,7 @@ import path from 'path';
 import * as mm from 'music-metadata';
 import { cpus } from 'os';
 import { promisify } from 'util';
+import { shell } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
 import * as db from '../db';
 import { Track } from '../../types/dbTypes';
@@ -679,6 +680,9 @@ async function processFile(
     // Create track data
     let trackData = parseFileMetadata(filePath, metadata);
 
+    // Set when this is a better copy of a song already in the library.
+    let replaces: { replaceId?: string; oldPath?: string } = {};
+
     // Check for duplicate track
     const duplicate = findDuplicateTrack(trackData, trackMap);
 
@@ -714,18 +718,7 @@ async function processFile(
         return null;
       }
 
-      // If the new file has higher quality, mark the existing one for deletion
-
-      return {
-        ...trackData,
-        replaceId: duplicate.id,
-        oldPath: duplicate.filePath,
-        qualityScore: newQuality,
-      } as Omit<Track, 'id'> & {
-        replaceId?: string;
-        oldPath: string;
-        qualityScore: number;
-      };
+      replaces = { replaceId: duplicate.id, oldPath: duplicate.filePath };
     }
 
     // Copy the file to the library path (only if importing, not scanning)
@@ -746,6 +739,7 @@ async function processFile(
 
     return {
       ...trackData,
+      ...replaces,
       qualityScore: calculateAudioQuality(metadata.format, ext),
     };
   } catch (error) {
@@ -876,6 +870,12 @@ function createTrackMap(existingTracks: Track[]): Map<string, Track> {
   return trackMap;
 }
 
+/** A song read from a batch of files. */
+type BatchTrack = FoundTrack & {
+  /** Set for a better copy of a song: the one in the library it replaces. */
+  replaces?: { id: string; filePath: string };
+};
+
 /**
  * Add processed tracks to the database in chunks, persisting once per
  * chunk. Between chunks the event loop gets a turn so the rest of the
@@ -884,19 +884,26 @@ function createTrackMap(existingTracks: Track[]): Map<string, Track> {
  * consistent library that the next rescan simply continues.
  */
 async function addTracksInChunks(
-  processedTracks: Omit<Track, 'id'>[],
+  processedTracks: BatchTrack[],
   existingFilePaths: Set<string>,
   trackMap: Map<string, Track>,
+  onReplaced: (oldPath: string, newPath: string) => void,
 ): Promise<void> {
   for (let j = 0; j < processedTracks.length; j += DB_BATCH_SIZE) {
     const trackBatch = processedTracks.slice(j, j + DB_BATCH_SIZE);
 
     // Use addTrack for each track and update tracking structures
-    trackBatch.forEach((track) => {
+    trackBatch.forEach(({ replaces, ...track }) => {
       try {
-        const addedTrack = db.addTrack(track);
+        const addedTrack = replaces
+          ? db.replaceTrackFile(replaces.id, track)
+          : db.addTrack(track);
         existingFilePaths.add(addedTrack.filePath);
         trackMap.set(getTrackKey(addedTrack), addedTrack);
+        if (replaces) {
+          existingFilePaths.delete(replaces.filePath);
+          onReplaced(replaces.filePath, addedTrack.filePath);
+        }
       } catch (error) {
         console.error(`Error adding track to database: ${track.title}`, error);
       }
@@ -909,12 +916,6 @@ async function addTracksInChunks(
     await yieldToEventLoop();
     throwIfStopRequested();
   }
-}
-
-/** A better copy of a song took over; this is the one it replaced. */
-interface ReplacedTrack {
-  id: string;
-  filePath: string;
 }
 
 /**
@@ -937,7 +938,7 @@ async function processInBatches(
     getFolderRoot?: (filePath: string) => string | undefined;
     onFailed?: (filePath: string, error: unknown) => void;
   },
-  onBatch: (tracks: FoundTrack[], replaced: ReplacedTrack[]) => Promise<void>,
+  onBatch: (tracks: BatchTrack[]) => Promise<void>,
 ): Promise<void> {
   const progress = createProgressReporter(files.length);
   progress.flush();
@@ -963,16 +964,14 @@ async function processInBatches(
     );
 
     // Parallel processing can produce duplicates within the batch.
-    const replaced: ReplacedTrack[] = [];
-    const tracks = deduplicateBatchResults(results).map((result) => {
-      const { replaceId, oldPath, ...track } = result;
-      if (replaceId && oldPath) {
-        replaced.push({ id: replaceId, filePath: oldPath });
-      }
-      return track;
-    });
+    const tracks = deduplicateBatchResults(results).map(
+      ({ replaceId, oldPath, ...track }): BatchTrack =>
+        replaceId && oldPath
+          ? { ...track, replaces: { id: replaceId, filePath: oldPath } }
+          : track,
+    );
     // eslint-disable-next-line no-await-in-loop
-    await onBatch(tracks, replaced);
+    await onBatch(tracks);
     // eslint-disable-next-line no-await-in-loop
     await holdBatchForTests();
   }
@@ -980,9 +979,36 @@ async function processInBatches(
 }
 
 /**
+ * Move a file that a better copy replaced to the Trash. Only files in the
+ * music folder are hihat's to clean up. If it can't be moved, it stays:
+ * later scans skip it as the worse copy.
+ */
+async function trashReplacedFile(
+  oldPath: string,
+  newPath: string,
+  libraryPath: string,
+): Promise<void> {
+  try {
+    if (!path.resolve(oldPath).startsWith(path.resolve(libraryPath) + path.sep))
+      return;
+    if (!(await exists(oldPath))) return;
+    // Two names can be one file, e.g. on drives that ignore case.
+    const [oldStat, newStat] = await Promise.all([
+      stat(oldPath),
+      stat(newPath),
+    ]);
+    if (oldStat.ino === newStat.ino && oldStat.dev === newStat.dev) return;
+    await shell.trashItem(oldPath);
+  } catch (error) {
+    console.error(`Error moving file to Trash ${oldPath}:`, error);
+  }
+}
+
+/**
  * Read files and add their songs to the library as they're found. When a
- * better copy of a song turns up, the old one is removed along with its
- * file, once everything has been read.
+ * better copy of a song turns up, the song switches to it and keeps its
+ * play count and playlists. The old file goes to the Trash once everything
+ * has been read.
  * @returns Number of tracks added
  */
 async function addFilesToLibrary(
@@ -999,7 +1025,7 @@ async function addFilesToLibrary(
     existingTracks.map((track) => track.filePath),
   );
   const trackMap = createTrackMap(existingTracks);
-  const allReplaced: ReplacedTrack[] = [];
+  const replacedFiles: { oldPath: string; newPath: string }[] = [];
   let tracksAdded = 0;
 
   db.beginBatchMode();
@@ -1007,11 +1033,14 @@ async function addFilesToLibrary(
     await processInBatches(
       files,
       { ...batchOptions, existingFilePaths, trackMap },
-      async (tracks, replaced) => {
-        allReplaced.push(...replaced);
-        replaced.forEach(({ filePath }) => existingFilePaths.delete(filePath));
+      async (tracks) => {
         if (tracks.length === 0) return;
-        await addTracksInChunks(tracks, existingFilePaths, trackMap);
+        await addTracksInChunks(
+          tracks,
+          existingFilePaths,
+          trackMap,
+          (oldPath, newPath) => replacedFiles.push({ oldPath, newPath }),
+        );
         tracksAdded += tracks.length;
       },
     );
@@ -1019,23 +1048,10 @@ async function addFilesToLibrary(
     db.endBatchMode();
   }
 
-  if (allReplaced.length > 0) {
-    db.beginBatchMode();
-    try {
-      allReplaced.forEach(({ id }) => db.deleteTrack(id));
-    } finally {
-      db.endBatchMode();
-    }
-  }
-
   await Promise.all(
-    allReplaced.map(async ({ filePath }) => {
-      try {
-        if (await exists(filePath)) await unlink(filePath);
-      } catch (error) {
-        console.error(`Error deleting file ${filePath}:`, error);
-      }
-    }),
+    replacedFiles.map(({ oldPath, newPath }) =>
+      trashReplacedFile(oldPath, newPath, options.libraryPath),
+    ),
   );
 
   return tracksAdded;
