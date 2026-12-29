@@ -832,7 +832,7 @@ export default function Settings({ onClose }: SettingsProps) {
             <ActionButton
               action={runningKind === 'backup' ? 'Backing Up…' : 'Back Up'}
               ariaLabel={
-                runningKind === 'backup' ? undefined : 'Backup Library'
+                runningKind === 'backup' ? undefined : 'Back Up Library'
               }
               details="Copies new and changed songs to the folder or drive you pick. Songs you’ve removed from your library move to a .hihat-trash folder there until your next backup."
               disabledReason={libraryReason}

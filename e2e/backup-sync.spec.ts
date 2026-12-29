@@ -110,7 +110,7 @@ async function backUp(
 ): Promise<string> {
   await TestHelpers.stubOpenDialog(app, [backupDir]);
   await TestHelpers.navigateToView(page, 'settings');
-  await page.getByRole('button', { name: 'Backup Library' }).click();
+  await page.getByRole('button', { name: 'Back Up Library' }).click();
   await expect(panel(page)).toHaveAttribute('data-phase', expectPhase, {
     timeout: 30000,
   });
@@ -497,7 +497,7 @@ test.describe('Backup sync', () => {
       await TestHelpers.setScanBatchDelay(app, SLOW_FILE_MS);
       await TestHelpers.stubOpenDialog(app, [backupDir]);
       await TestHelpers.navigateToView(page, 'settings');
-      await page.getByRole('button', { name: 'Backup Library' }).click();
+      await page.getByRole('button', { name: 'Back Up Library' }).click();
       await expect(panel(page)).toHaveAttribute('data-phase', 'running');
       await expect(page.getByTestId('library-task-progress')).toHaveAttribute(
         'aria-valuenow',

@@ -175,7 +175,7 @@ test.describe('Background library tasks', () => {
         page.getByRole('button', { name: 'Add Songs' }),
       ).toBeDisabled();
       await expect(
-        page.getByRole('button', { name: 'Backup Library' }),
+        page.getByRole('button', { name: 'Back Up Library' }),
       ).toBeDisabled();
       await expect(
         page.getByRole('button', { name: 'Reset Database' }),
@@ -267,7 +267,7 @@ test.describe('Background library tasks', () => {
     try {
       await TestHelpers.stubOpenDialog(app, [backupDir]);
       await TestHelpers.navigateToView(page, 'settings');
-      await page.getByRole('button', { name: 'Backup Library' }).click();
+      await page.getByRole('button', { name: 'Back Up Library' }).click();
 
       await expect(panel(page)).toHaveAttribute('data-phase', 'done', {
         timeout: 30000,
