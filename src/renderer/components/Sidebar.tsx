@@ -348,9 +348,10 @@ export default function Sidebar() {
         >
           {/*
             Window chrome row: traffic lights + settings/sidebar toggle.
-            20px on both sides, matching the content below (list 8px +
-            row 12px): headers and row icons on the left, the add-playlist
-            and "More options" icons on the right.
+            20px on both sides. On the left that matches the headers and
+            row icons below (list 8px + row 12px). On the right, the
+            add-playlist and "More options" icons are centered under the
+            hide sidebar icon.
           */}
           <Box
             sx={{
@@ -388,7 +389,7 @@ export default function Sidebar() {
                     ...hitAreaSx,
                     ...mutedIconButtonSx,
                     // Cancels the icon's built-in margin, so its visible
-                    // edge lines up with the icons below.
+                    // edge is 20px in.
                     mr: '-2px',
                     padding: 0,
                   }}
@@ -503,8 +504,8 @@ export default function Sidebar() {
                       ...hitAreaSx,
                       ...mutedIconButtonSx,
                       p: 0,
-                      // Cancels the icon's built-in margin (see above).
-                      mr: '-3px',
+                      // No margin: centers the icon under the wider hide
+                      // sidebar icon, rather than lining up their edges.
                       WebkitAppRegion: 'no-drag',
                     }}
                   >
@@ -616,7 +617,7 @@ export default function Sidebar() {
                             p: '4px',
                             position: 'absolute',
                             // Centers the dots under the add-playlist icon.
-                            right: '5px',
+                            right: '8px',
                             top: '50%',
                             transform: 'translateY(-50%)',
                           }}
