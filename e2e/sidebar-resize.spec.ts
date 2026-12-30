@@ -4,7 +4,7 @@ import { TestHelpers } from './helpers/test-helpers';
 
 // Mirrors src/renderer/utils/sidebarWidth.ts.
 const DEFAULT_WIDTH = 200;
-const MIN_WIDTH = 160;
+const MIN_WIDTH = 180;
 const MAX_WIDTH = 360;
 const MAIN_MIN_WIDTH = 440;
 
