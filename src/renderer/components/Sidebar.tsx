@@ -348,17 +348,16 @@ export default function Sidebar() {
         >
           {/*
             Window chrome row: traffic lights + settings/sidebar toggle.
-            Left: 20px, matching the section headers and row icons below
-            (list 8px + row 12px). Right: 8px, matching the right edge of
-            the selected row's highlight, as does the add-playlist icon.
+            20px on both sides, matching the content below (list 8px +
+            row 12px): headers and row icons on the left, the add-playlist
+            and "More options" icons on the right.
           */}
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              pl: 2.5,
-              pr: 1,
+              px: 2.5,
               py: 0.5,
               WebkitAppRegion: 'drag',
               height: '44px',
@@ -389,7 +388,7 @@ export default function Sidebar() {
                     ...hitAreaSx,
                     ...mutedIconButtonSx,
                     // Cancels the icon's built-in margin, so its visible
-                    // edge lines up with the highlight below.
+                    // edge lines up with the icons below.
                     mr: '-2px',
                     padding: 0,
                   }}
@@ -475,7 +474,7 @@ export default function Sidebar() {
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  pl: 1.5,
+                  px: 1.5,
                   py: 0.5,
                   WebkitAppRegion: 'no-drag',
                 }}
@@ -616,7 +615,8 @@ export default function Sidebar() {
                             ...mutedIconButtonSx,
                             p: '4px',
                             position: 'absolute',
-                            right: '4px',
+                            // Centers the dots under the add-playlist icon.
+                            right: '5px',
                             top: '50%',
                             transform: 'translateY(-50%)',
                           }}

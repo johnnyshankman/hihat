@@ -14,8 +14,11 @@ import { MAIN_WINDOW_MIN_WIDTH } from '../../types/windowLimits';
 /** Width used on first launch, and restored by double-clicking the handle. */
 export const SIDEBAR_DEFAULT_WIDTH = 200;
 
-/** Narrowest sidebar: window controls and short playlist names still fit. */
-export const SIDEBAR_MIN_WIDTH = 160;
+/**
+ * Narrowest sidebar: the window controls stay clearly apart from the settings
+ * and sidebar buttons, and the built-in playlist names fit.
+ */
+export const SIDEBAR_MIN_WIDTH = 180;
 
 /** Widest sidebar: room for long playlist names without wasting the window. */
 export const SIDEBAR_MAX_WIDTH = 360;
